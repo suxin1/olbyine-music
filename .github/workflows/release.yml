@@ -4,6 +4,8 @@ on:
   push:
     tags:
       - "v*"
+  # 支持在 Actions 页面或 gh workflow run 手动重跑（--ref 指向 v* 标签）
+  workflow_dispatch:
 
 permissions:
   contents: write
