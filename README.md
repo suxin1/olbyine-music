@@ -1,9 +1,9 @@
 # Olbyine
 
-[![最新版本](https://img.shields.io/github/v/release/Huliang2597/olbyine-music?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver&color=5B47FF)](https://github.com/Huliang2597/olbyine-music/releases/latest)
-[![发布日期](https://img.shields.io/github/release-date/Huliang2597/olbyine-music?label=%E5%8F%91%E5%B8%83%E6%97%A5%E6%9C%9F)](https://github.com/Huliang2597/olbyine-music/releases)
-[![下载量](https://img.shields.io/github/downloads/Huliang2597/olbyine-music/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/Huliang2597/olbyine-music/releases)
-[![许可](https://img.shields.io/github/license/Huliang2597/olbyine-music?label=%E8%AE%B8%E5%8F%AF&color=2ea44f)](LICENSE)
+[![最新版本](https://img.shields.io/github/v/release/suxin1/olbyine-music?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&sort=semver&color=5B47FF)](https://github.com/suxin1/olbyine-music/releases/latest)
+[![发布日期](https://img.shields.io/github/release-date/suxin1/olbyine-music?label=%E5%8F%91%E5%B8%83%E6%97%A5%E6%9C%9F)](https://github.com/suxin1/olbyine-music/releases)
+[![下载量](https://img.shields.io/github/downloads/suxin1/olbyine-music/total?label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/suxin1/olbyine-music/releases)
+[![许可](https://img.shields.io/github/license/suxin1/olbyine-music?label=%E8%AE%B8%E5%8F%AF&color=2ea44f)](LICENSE)
 
 Olbyine 是一个 Android 本地与流媒体音乐播放器，使用 Kotlin、Jetpack Compose 和 AndroidX Media3 构建。
 
@@ -11,7 +11,7 @@ Android 10+ · arm64-v8a / armeabi-v7a · AGPL-3.0
 
 ## 下载
 
-到 [Releases](https://github.com/Huliang2597/olbyine-music/releases/latest) 下载最新安装包，版本号、体积、更新内容与校验值都以上面的发布页为准。
+到 [Releases](https://github.com/suxin1/olbyine-music/releases/latest) 下载最新安装包，版本号、体积、更新内容与校验值都以上面的发布页为准。
 
 - 包名：`com.olbyine.music`
 - 需要 Android 10（API 29）及以上
@@ -19,7 +19,7 @@ Android 10+ · arm64-v8a / armeabi-v7a · AGPL-3.0
 
 ## 更新
 
-每次发布都会在 [Releases](https://github.com/Huliang2597/olbyine-music/releases) 记录版本号、更新说明与安装包，应用内「设置 → 关于 → 检查更新」也会读取同一个发布页。本文件只描述功能与构建方式，不随版本改动。
+每次发布都会在 [Releases](https://github.com/suxin1/olbyine-music/releases) 记录版本号、更新说明与安装包，应用内「设置 → 关于 → 检查更新」也会读取同一个发布页。本文件只描述功能与构建方式，不随版本改动。
 
 ## 功能
 
@@ -36,6 +36,7 @@ Android 10+ · arm64-v8a / armeabi-v7a · AGPL-3.0
 
 - **网易云音乐**：登录后可使用我的音乐、每日推荐、排行榜、搜索、歌单 / 专辑 / 艺人页、评论、MV、播客、私信，听歌记录同步回账号
 - **洛雪音乐（LX Music）**：搜索、推荐歌单、排行榜、我的歌单四个分页；支持 `.lxmc` 歌单导入导出、手动新建歌单、自定义源脚本；音质 128k / 192k / 320k / FLAC / FLAC 24bit（无损依赖自定义源）
+- **酷狗音乐**：搜索、每日推荐、排行榜、我的歌单，支持扫码登录与歌单 / 榜单详情；音质可选 128k / 320k / FLAC / Hi-Res / 蝰蛇母带（未登录或权益不足时自动降级，可能只有试听片段）；接口由应用内嵌的本地服务提供，非官方接口，仅供个人学习使用
 - **SoundCloud**：发现、搜索、动态、私信、喜欢、转发、关注、加入歌单
 - **Navidrome / Subsonic**：浏览专辑、艺人、歌单与收藏，在线播放并记录播放次数
 - **WebDAV / NAS**：Alist、群晖、Nextcloud、坚果云等，可在线播放或导入音乐库
@@ -84,7 +85,7 @@ Android 10+ · arm64-v8a / armeabi-v7a · AGPL-3.0
 
 ## 构建
 
-需要 Android SDK 36 和 JDK 17（Windows 上使用 `gradlew.bat`，其他平台使用 `./gradlew`）：
+需要 Android SDK 37、NDK 26.3.11579264（含 CMake 3.22.1）和 JDK 17 或更高（Windows 上使用 `gradlew.bat`，其他平台使用 `./gradlew`）：
 
 ```bash
 ./gradlew :app:assembleRelease
@@ -109,4 +110,4 @@ USB 音频引擎的原生库源码位于 `app/src/main/cpp/`，预编译产物�
 本项目内置并修改了 AMLL（Apple Music-like Lyrics，AGPL-3.0），整体以 **GNU AGPL-3.0** 发布，见 `LICENSE`。
 第三方组件的来源与许可见 `THIRD_PARTY_NOTICES.md` 与 `licenses/`，应用内「设置 → 关于」也列出了全部参考与使用的开源项目。
 
-音乐、歌词与封面的权利属于其权利人。本项目与网易云音乐、SoundCloud、Navidrome 均无关联。
+音乐、歌词与封面的权利属于其权利人。本项目与网易云音乐、酷狗音乐、SoundCloud、Navidrome 均无关联。

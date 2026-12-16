@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -75,13 +79,15 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           VER="${TAG#v}"
           APK="$RUNNER_TEMP/Olbyine-${VER}-release.apk"
+          SUM="$RUNNER_TEMP/Olbyine-${VER}-release.apk.sha256"
           NOTES=".github/release-notes/${VER}.md"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
+          (cd "$RUNNER_TEMP" && sha256sum "Olbyine-${VER}-release.apk" > "Olbyine-${VER}-release.apk.sha256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release delete "$TAG" --yes --cleanup-tag=false
           fi
           if [ -f "$NOTES" ]; then
-            gh release create "$TAG" "$APK" --title "Olbyine ${VER}" --notes-file "$NOTES"
+            gh release create "$TAG" "$APK" "$SUM" --title "Olbyine ${VER}" --notes-file "$NOTES"
           else
-            gh release create "$TAG" "$APK" --title "Olbyine ${VER}" --generate-notes
+            gh release create "$TAG" "$APK" "$SUM" --title "Olbyine ${VER}" --generate-notes
           fi

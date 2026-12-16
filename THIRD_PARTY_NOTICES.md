@@ -54,6 +54,7 @@
 
 ## Service APIs (reference only)
 
+- md3Music (https://github.com/zzyoxml/md3Music, commit `c3ceb668df31b7c113e6eff780e846967db0f52e`), AGPL-3.0 — the embedded Kugou local API server (`kugou_api_server/rust`) is vendored under `third_party/kugou_api_server/` and shipped as the prebuilt `libkugou_server.so` in `app/src/main/jniLibs/`. **No Rust source was modified**; Olbyine calls its plain C entry points through an original JNI bridge (`app/src/main/cpp/kugou_bridge.c`). The vendored `tiny_http` is Apache-2.0 / MIT. Upstream license text: `third_party/kugou_api_server/LICENSE`, `licenses/md3Music-AGPL-3.0.txt`, `licenses/tiny_http-LICENSE-APACHE.txt`, `licenses/tiny_http-LICENSE-MIT.txt`; provenance and rebuild notes: `third_party/kugou_api_server/README.md`. Kugou (酷狗音乐) is not affiliated with this project; the service is unofficial and intended for personal, non-commercial use.
 - NeteaseCloudMusicApi (https://github.com/Binaryify/NeteaseCloudMusicApi) and api-enhanced (https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced), MIT.
 - soundcloud.py (https://github.com/7x11x13/soundcloud.py), MIT.
 - Music Party (https://github.com/tabidachinokaze/music-party, © tabidachinokaze), AGPL-3.0 — reference for the NetEase official Listen Together integration and the ported notification codec; see `licenses/music-party.md`.

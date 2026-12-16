@@ -59,11 +59,21 @@ internal val LocalNeteaseQuality = staticCompositionLocalOf<Pair<String, (String
 
 internal val LocalKuwoQuality = staticCompositionLocalOf<Pair<String, (String) -> Unit>?> { null }
 
+internal val LocalKugouQuality = staticCompositionLocalOf<Pair<String, (String) -> Unit>?> { null }
+
 internal fun kuwoQualityBadge(level: String): String = when (level) {
     "flac24bit" -> "Hi-Res"
     "flac" -> "无损"
     "320k" -> "320k"
     "192k" -> "192k"
+    else -> "128k"
+}
+
+internal fun kugouQualityBadge(level: String): String = when (level) {
+    "viper_tape" -> "母带"
+    "high", "hi-res" -> "Hi-Res"
+    "flac" -> "无损"
+    "320" -> "320k"
     else -> "128k"
 }
 
@@ -73,18 +83,22 @@ internal fun QualityBadge(track: Track, shine: Modifier) {
     val haptics = rememberHaptics()
     val ncmId = track.id.removePrefix("ncm:").toLongOrNull()?.takeIf { track.id.startsWith("ncm:") }
     val kwId = track.id.removePrefix("kw:").toLongOrNull()?.takeIf { track.id.startsWith("kw:") }
+    val isKugou = track.id.startsWith("kg:")
     val quality = LocalNeteaseQuality.current
     val kuwoQuality = LocalKuwoQuality.current
+    val kugouQuality = LocalKugouQuality.current
     val streams by NowPlayingFormat.streams.collectAsState()
     val label = when {
         ncmId != null -> NeteaseClient.qualityBadge(streams[ncmId]?.level ?: quality?.first ?: "exhigh")
         kwId != null -> kuwoQualityBadge(kuwoQuality?.first ?: "320k")
+        isKugou -> kugouQualityBadge(kugouQuality?.first ?: "flac")
         track.id.startsWith("sc:") -> null
         else -> track.formatLabel()
     } ?: return
     val picker = when {
         ncmId != null -> quality
         kwId != null -> kuwoQuality
+        isKugou -> kugouQuality
         else -> null
     }
     Box(
@@ -99,19 +113,24 @@ internal fun QualityBadge(track: Track, shine: Modifier) {
         Badge(label, shine)
         if (picker != null) {
             OlbyineDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                if (ncmId == null) {
-                    KuwoQualityMenu(current = picker.first, onPick = { level ->
+                when {
+                    ncmId != null -> NeteaseQualityMenu(
+                        current = picker.first,
+                        served = streams[ncmId]?.let { NeteaseClient.qualityBadge(it.level) + (it.bitrate.takeIf { br -> br > 0 }?.let { br -> " · ${br / 1000} kbps" } ?: "") },
+                        onPick = { level ->
+                            open = false
+                            if (level != picker.first) picker.second(level)
+                        },
+                    )
+                    isKugou -> KugouQualityMenu(current = picker.first, onPick = { level ->
                         open = false
                         if (level != picker.first) picker.second(level)
                     })
-                } else NeteaseQualityMenu(
-                    current = picker.first,
-                    served = streams[ncmId]?.let { NeteaseClient.qualityBadge(it.level) + (it.bitrate.takeIf { br -> br > 0 }?.let { br -> " · ${br / 1000} kbps" } ?: "") },
-                    onPick = { level ->
+                    else -> KuwoQualityMenu(current = picker.first, onPick = { level ->
                         open = false
                         if (level != picker.first) picker.second(level)
-                    },
-                )
+                    })
+                }
             }
         }
     }
@@ -266,6 +285,19 @@ private fun KuwoQualityMenu(current: String, onPick: (String) -> Unit) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     com.olbyine.music.data.KuwoClient.QUALITIES.forEach { (level, label) ->
+        GlassMenuItem(label, onClick = { onPick(level) }, selected = level == current)
+    }
+}
+
+@Composable
+private fun KugouQualityMenu(current: String, onPick: (String) -> Unit) {
+    Text(
+        "账号不支持的音质会自动降级；未登录时高音质可能只有试听片段",
+        Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    com.olbyine.music.data.KugouQuality.QUALITIES.forEach { (level, label) ->
         GlassMenuItem(label, onClick = { onPick(level) }, selected = level == current)
     }
 }

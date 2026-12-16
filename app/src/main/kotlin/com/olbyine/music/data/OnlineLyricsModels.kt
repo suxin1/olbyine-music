@@ -68,6 +68,8 @@ internal data class LyricsQuery(
     val album: String,
     val durationSeconds: Double?,
     val filename: String,
+    /** `kg:` 曲目的 hash：本地服务歌词搜索可用它精确命中。 */
+    val hash: String? = null,
 )
 
 internal data class ProviderOutcome(
@@ -105,6 +107,7 @@ internal object LyricsMatcher {
             album = album,
             durationSeconds = track.durationMs.takeIf { it > 0L }?.div(1_000.0),
             filename = track.displayName,
+            hash = track.id.takeIf { it.startsWith("kg:") }?.removePrefix("kg:"),
         )
     }
 

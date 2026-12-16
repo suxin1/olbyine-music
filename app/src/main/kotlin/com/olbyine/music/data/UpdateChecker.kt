@@ -56,7 +56,7 @@ class UpdateChecker {
     }
 
     companion object {
-        const val REPO = "Huliang2597/olbyine-music"
+        const val REPO = "suxin1/olbyine-music"
 
         fun isNewer(candidate: String, current: String): Boolean {
             val left = parts(candidate)

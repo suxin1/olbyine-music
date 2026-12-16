@@ -356,6 +356,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     val appUpdate by viewModel.appUpdate.collectAsState()
     val neteaseDownloads by viewModel.neteaseDownloads.collectAsState()
     val kuwoState by viewModel.kuwoState.collectAsState()
+    val kugouState by viewModel.kugouState.collectAsState()
     var downloadTarget by remember { mutableStateOf<com.olbyine.music.data.NeteaseSong?>(null) }
     var scRevealUser by remember { mutableStateOf<com.olbyine.music.data.ScUser?>(null) }
     var playlistPickerFor by remember { mutableStateOf<Track?>(null) }
@@ -943,6 +944,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                             "soundcloud" -> "SoundCloud"
                                             "navidrome" -> "Navidrome"
                                             "kuwo" -> "洛雪音乐"
+                                            "kugou" -> "酷狗音乐"
                                             else -> "网易云"
                                         },
                                         { providerMenu = true },
@@ -954,6 +956,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                         listOf(
                                             "netease" to "网易云音乐",
                                             "kuwo" to "洛雪音乐",
+                                            "kugou" to "酷狗音乐",
                                             "soundcloud" to "SoundCloud",
                                             "navidrome" to "Navidrome",
                                         ).forEach { (key, label) ->
@@ -1003,7 +1006,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             AnimatedContent(
                                 targetState = streamingProvider,
                                 transitionSpec = {
-                                    val order = listOf("netease", "kuwo", "soundcloud", "navidrome")
+                                    val order = listOf("netease", "kuwo", "kugou", "soundcloud", "navidrome")
                                     tabSwitch(if (order.indexOf(targetState) > order.indexOf(initialState)) 1 else -1, tabMaterial, tabReduce)
                                 },
                                 label = "streaming-provider",
@@ -1036,6 +1039,71 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                     backGestureEnabled = !playerOpen && !state.lyricsVisible,
                                     onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playKuwo(songs, index, shuffle) } },
                                 )
+                            } else if (provider == "kugou") {
+                                val commentState by viewModel.kugouComments.collectAsState()
+                                Box {
+                                KugouScreen(
+                                    state = kugouState,
+                                    bottomPadding = scaffoldPadding.calculateBottomPadding(),
+                                    currentTrackId = state.currentTrack?.id,
+                                    isPlaying = state.playback.isPlaying,
+                                    onSearch = viewModel::searchKugou,
+                                    onSelectTab = viewModel::selectKugouTab,
+                                    onLoadDaily = viewModel::loadKugouDaily,
+                                    onLoadCategories = viewModel::loadKugouCategories,
+                                    onSelectCategory = viewModel::selectKugouDiscoverCategory,
+                                    onLoadDiscoverMore = { viewModel.loadKugouDiscover(append = true) },
+                                    onLoadRanks = { viewModel.loadKugouRanks() },
+                                    onLoadMine = viewModel::loadKugouMine,
+                                    onOpenPlaylist = viewModel::openKugouPlaylist,
+                                    onOpenRank = viewModel::openKugouRank,
+                                    onCloseCollection = viewModel::closeKugouCollection,
+                                    onStartLogin = viewModel::startKugouLogin,
+                                    onSelectLoginMode = viewModel::selectKugouLoginMode,
+                                    onRefreshQr = viewModel::refreshKugouQr,
+                                    onSendCode = viewModel::sendKugouCaptcha,
+                                    onPhoneLogin = viewModel::loginKugouByPhone,
+                                    onChooseAccount = viewModel::chooseKugouPhoneAccount,
+                                    onCancelLogin = viewModel::cancelKugouLogin,
+                                    onLogout = viewModel::logoutKugou,
+                                    onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playKugou(songs, index, shuffle) } },
+                                    onToggleFavorite = viewModel::toggleKugouFavorite,
+                                    onDownload = { song, level -> viewModel.downloadKugouSong(song, level) },
+                                    onOpenComments = viewModel::openKugouComments,
+                                    onToggleCollectCurrent = viewModel::toggleKugouCollectCurrent,
+                                    onCreatePlaylist = viewModel::createKugouPlaylist,
+                                    onUpdatePlaylistInfo = viewModel::updateKugouPlaylistInfo,
+                                    onDeletePlaylist = viewModel::deleteKugouPlaylist,
+                                    onUncollectPlaylist = viewModel::toggleKugouCollect,
+                                    onReorderPlaylists = viewModel::reorderKugouPlaylists,
+                                    onOpenSongPicker = viewModel::openKugouSongPicker,
+                                    onCloseSongPicker = viewModel::closeKugouSongPicker,
+                                    onSongPickerQuery = viewModel::setKugouSongPickerQuery,
+                                    onAddSongFromPicker = viewModel::addKugouSongFromPicker,
+                                    onRemoveSongs = viewModel::removeKugouSongsFromCollection,
+                                    onSaveTrackOrder = viewModel::saveKugouTrackOrder,
+                                    onOpenPlaylistComments = viewModel::openKugouPlaylistComments,
+                                    onOpenSimilar = viewModel::openKugouSimilarPlaylists,
+                                    onCloseSimilar = viewModel::closeKugouSimilarPlaylists,
+                                    onRetrySimilar = viewModel::reloadKugouSimilarPlaylists,
+                                    backGestureEnabled = !playerOpen && !state.lyricsVisible,
+                                )
+                                if (commentState.active) {
+                                    KugouCommentsSheet(
+                                        state = commentState,
+                                        signedIn = kugouState.loggedIn && !kugouState.loginExpired,
+                                        onDismiss = viewModel::closeKugouComments,
+                                        onLoadMore = { viewModel.loadKugouComments(commentState.page + 1) },
+                                        onInput = viewModel::setKugouCommentInput,
+                                        onSend = viewModel::sendKugouComment,
+                                        onOpenThread = viewModel::openKugouCommentThread,
+                                        onCloseThread = viewModel::closeKugouCommentThread,
+                                        onReplyTarget = viewModel::setKugouReplyTarget,
+                                        onClearReplyTarget = viewModel::clearKugouReplyTarget,
+                                        onLoadReplies = { viewModel.loadKugouReplies(commentState.repliesPage + 1) },
+                                    )
+                                }
+                                }
                             } else if (provider == "navidrome") {
                                 NavidromeScreen(
                                     client = viewModel.navidrome,
@@ -1352,6 +1420,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                     LocalAppLayout provides appLayout,
                     LocalNeteaseQuality provides ((if (streamCellular) state.settings.neteaseQualityMobile else state.settings.neteaseQualityWifi) to viewModel::switchNeteaseQuality),
                     LocalKuwoQuality provides ((if (streamCellular) state.settings.kuwoQualityMobile else state.settings.kuwoQualityWifi) to viewModel::switchKuwoQuality),
+                    LocalKugouQuality provides ((if (streamCellular) state.settings.kugouQualityMobile else state.settings.kugouQualityWifi) to viewModel::switchKugouQuality),
                     LocalStreamLikeCount provides viewModel::streamLikeCount,
                     LocalWatchMv provides { target ->
                         appScope.launch {

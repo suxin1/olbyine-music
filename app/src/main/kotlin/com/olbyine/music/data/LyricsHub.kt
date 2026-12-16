@@ -75,6 +75,17 @@ class LyricsHub(
             }
             return resolved.also { onlineCache.put(id, it) }
         }
+        if (id.startsWith("kg:")) {
+            onlineCache.get(id)?.let { return it }
+            val hash = id.removePrefix("kg:")
+            val stored = runCatching { matcher.kugouLyricsByHash(hash) }.getOrNull()
+            val document = stored?.let {
+                withContext(Dispatchers.Default) {
+                    parse(it.lyrics, it.wordLyrics, it.translationLyrics, it.romanLyrics, id)
+                }
+            } ?: LyricsDocument.Empty.copy(trackId = id)
+            return document.also { onlineCache.put(id, it) }
+        }
         val text = library.lyricsText(id) ?: return LyricsDocument.Empty.copy(trackId = id)
         return withContext(Dispatchers.Default) { parse(text.lines, text.words, text.translation, text.romanization, id) }
     }

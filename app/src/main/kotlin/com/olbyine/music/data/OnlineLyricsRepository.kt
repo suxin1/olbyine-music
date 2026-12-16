@@ -32,7 +32,11 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-class OnlineLyricsRepository(private val appleMusic: AppleMusicClient? = null) {
+class OnlineLyricsRepository(
+    private val appleMusic: AppleMusicClient? = null,
+    /** 酷狗本地服务客户端提供者：延迟取用，避免在主线程装配时提前创建客户端。 */
+    private val localKugou: (() -> KugouClient)? = null,
+) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -196,6 +200,26 @@ class OnlineLyricsRepository(private val appleMusic: AppleMusicClient? = null) {
         }
         putCache(cacheKey, classification)
         classification
+    }
+
+    /** 播放 `kg:` 曲目时按 hash 精确取歌词：本地服务优先，失败回落现有直连。 */
+    suspend fun kugouLyricsByHash(hash: String): StoredLyrics? = withContext(Dispatchers.IO) {
+        if (hash.isBlank()) return@withContext null
+        val query = LyricsQuery(
+            title = "",
+            artist = "",
+            album = "",
+            durationSeconds = null,
+            filename = "",
+            hash = hash,
+        )
+        val local = localKugou?.invoke()
+        if (local != null) {
+            val outcome = localKugouSearch(local, query)
+            val first = outcome.candidates.firstOrNull()
+            if (first != null) return@withContext first.toStoredLyrics()
+        }
+        runCatching { kugouSearch(query) }.getOrNull()?.candidates?.firstOrNull()?.toStoredLyrics()
     }
 
     suspend fun quickMatch(track: Track): LyricsCandidate? = withContext(Dispatchers.IO) {
@@ -605,7 +629,73 @@ class OnlineLyricsRepository(private val appleMusic: AppleMusicClient? = null) {
         return request?.optJSONObject("data") ?: error("QQ 音乐接口缺少数据")
     }
 
+    /**
+     * 酷狗歌词：优先走进程内本地服务（`/search/lyric` → `/lyric?fmt=krc&decode=1`），
+     * 失败或没有逐字结果时回落下面的直连实现，保持原有行为不变。
+     */
+    private suspend fun localKugouSearch(client: KugouClient, query: LyricsQuery): ProviderOutcome {
+        val keyword = listOf(query.title, query.artist).filter(String::isNotBlank).joinToString(" ")
+        val hash = query.hash?.takeIf(String::isNotBlank)
+        if (hash == null && keyword.isBlank()) return ProviderOutcome(completed = false)
+        val rows = try {
+            client.searchLyrics(
+                hash = hash,
+                keywords = keyword,
+                durationMs = query.durationSeconds?.times(1_000L)?.toLong(),
+            )
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            return ProviderOutcome(completed = false, errors = listOf(error))
+        }
+        if (rows.isEmpty()) return ProviderOutcome(completed = true)
+        val ranked = rows.sortedBy { row ->
+            query.durationSeconds?.let { duration -> abs(row.durationMs - duration * 1_000) } ?: 0.0
+        }.take(2)
+        val (candidates, errors) = mapCandidates(ranked) { row ->
+            val payload = client.fetchLyric(row.id, row.accesskey, fmt = "krc")
+                ?: error("本地服务没有返回歌词正文")
+            val plain = decodeLocalKrc(payload).takeIf(String::isNotBlank)
+                ?: error("本地服务返回的歌词无法解密")
+            val bundle = parseKrc(plain).cleaned().let { parsed ->
+                if (parsed.hasLyrics) parsed else LyricsBundle(lyrics = plain).cleaned()
+            }
+            val metadata = RemoteMetadata(
+                platformId = hash ?: row.id,
+                title = query.title,
+                artist = query.artist,
+                album = query.album,
+                durationSeconds = query.durationSeconds,
+            )
+            makeCandidate(
+                id = "kugou:${row.id}",
+                metadata = metadata,
+                bundle = bundle,
+                source = "kugou",
+                platform = "kugou",
+                database = "kugou",
+            )
+        }
+        return ProviderOutcome(true, candidates, errors)
+    }
+
+    /** `/lyric` 的 `decodeContent` 可能是明文 KRC、未解密的 `krc1` 字节，或退化为 LRC。 */
+    private fun decodeLocalKrc(payload: KugouLyricPayload): String {
+        val decoded = payload.decodeContent?.takeIf(String::isNotBlank)
+        if (decoded != null) {
+            if (!decoded.startsWith("krc1")) return decoded
+            runCatching { decryptKrc(decoded.toByteArray(StandardCharsets.ISO_8859_1)) }
+                .getOrNull()?.takeIf(String::isNotBlank)?.let { return it }
+        }
+        val content = payload.content?.takeIf(String::isNotBlank) ?: return ""
+        return runCatching { decryptKrc(Base64.decode(content, Base64.DEFAULT)) }.getOrDefault("")
+    }
+
     private suspend fun kugouSearch(query: LyricsQuery): ProviderOutcome = provider {
+        val local = localKugou?.invoke()
+        if (local != null) {
+            val outcome = localKugouSearch(local, query)
+            if (outcome.candidates.isNotEmpty()) return@provider outcome
+        }
         val response = get(
             buildUrl(
                 KUGOU_BASE,

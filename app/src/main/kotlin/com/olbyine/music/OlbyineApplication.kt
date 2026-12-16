@@ -54,6 +54,24 @@ class OlbyineApplication : Application() {
     val downloadNotifier by lazy { com.olbyine.music.data.DownloadNotifier(this) }
     val backup by lazy { com.olbyine.music.data.BackupRepository(this) }
     val kuwo: com.olbyine.music.data.KuwoClient by lazy { com.olbyine.music.data.KuwoClient(this) }
+    /** 嵌入式酷狗本地 API 服务（懒启动：第一次搜索 / 播放解析时才拉起）。 */
+    val kugouServer by lazy { com.olbyine.music.data.KugouServerManager(this) }
+    /** 酷狗账号与凭据（token/vip_token 走加密存储，失败降级普通 prefs）。 */
+    val kugouAuth by lazy { com.olbyine.music.data.KugouAuth(this) }
+    /** 酷狗下载：复用通用 MediaStore / 标签写入链路。 */
+    val kugouDownloader by lazy { com.olbyine.music.data.KugouDownloader(kugou, neteaseDownloader) }
+    val kugou: com.olbyine.music.data.KugouClient by lazy { com.olbyine.music.data.KugouClient(kugouServer, kugouAuth) }
+    /** 酷狗已订阅歌单的本地状态缓存（规避服务端 2 分钟 apicache）。 */
+    val kugouCollectedStore by lazy { com.olbyine.music.data.KugouCollectedPlaylistStore(this) }
+    /** 酷狗真实播放事件上报（听歌记录 / 等级）。懒创建，依赖全部延迟读取。 */
+    val kugouListenReporter by lazy {
+        com.olbyine.music.data.KugouListenReporter(
+            client = { kugou },
+            enabled = { settings.settings.value.kugouListenReport },
+            loggedIn = { kugouAuth.state.value.let { it.loggedIn && !it.expired } },
+            currentUserid = { kugouAuth.state.value.userid },
+        )
+    }
     val listenTogether: com.olbyine.music.data.ListenTogetherController by lazy { com.olbyine.music.data.ListenTogetherController(this, netease, playback, appScope) }
     val tvLink: com.olbyine.music.link.TvLinkController by lazy { com.olbyine.music.link.TvLinkController(this, playback, musicLibrary, lyricsHub, appScope) }
     val tvReceiver: com.olbyine.music.link.TvReceiver by lazy { com.olbyine.music.link.TvReceiver(this, playback, appScope) }
@@ -80,7 +98,7 @@ class OlbyineApplication : Application() {
         settings = SettingsRepository(this)
         com.olbyine.music.data.NetworkState.start(this)
         appleMusic = AppleMusicClient(this)
-        onlineLyrics = OnlineLyricsRepository(appleMusic)
+        onlineLyrics = OnlineLyricsRepository(appleMusic, localKugou = { kugou })
         playback = PlaybackConnection(this)
         onlineMetadata = OnlineMetadataRepository(this, appleMusic)
         netease = com.olbyine.music.data.NeteaseClient(this)
@@ -113,5 +131,28 @@ class OlbyineApplication : Application() {
                 DiagnosticLogs.record(DiagnosticEvent.USB_SYSTEM_STATE, it.ordinal)
             }
         }
+        // 酷狗本地服务状态变化（启动 / 就绪端口 / 失败）记进诊断日志
+        appScope.launch {
+            kugouServer.state.collect { state ->
+                val code = when (state) {
+                    is com.olbyine.music.data.KugouServerState.Stopped -> 0
+                    is com.olbyine.music.data.KugouServerState.Starting -> 1
+                    is com.olbyine.music.data.KugouServerState.Ready -> 2
+                    is com.olbyine.music.data.KugouServerState.Failed -> 3
+                }
+                val detail = when (state) {
+                    is com.olbyine.music.data.KugouServerState.Ready -> state.port
+                    is com.olbyine.music.data.KugouServerState.Failed -> state.reason.hashCode()
+                    else -> 0
+                }
+                DiagnosticLogs.record(DiagnosticEvent.KUGOU_SERVER_STATE, code, detail)
+            }
+        }
+    }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        // 温和退出时确定性地关停本地酷狗服务，释放端口（进程被杀时线程随进程结束，无需处理）
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { kugouServer.stop() } }
     }
 }

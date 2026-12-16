@@ -57,7 +57,7 @@ data class Track(
         }
     }
 
-    val isOnline: Boolean get() = uri.startsWith("ncm://") || uri.startsWith("sc://") || uri.startsWith("kw://") || id.startsWith("nd:")
+    val isOnline: Boolean get() = uri.startsWith("ncm://") || uri.startsWith("sc://") || uri.startsWith("kw://") || uri.startsWith("kg://") || id.startsWith("nd:")
 
     val neteaseSongId: Long? get() = com.olbyine.music.data.neteaseSongIdOf(id, uri)
 
@@ -237,6 +237,11 @@ data class UserSettings(
     val neteaseDownloadCover: Boolean = false,
     val kuwoQualityWifi: String = "320k",
     val kuwoQualityMobile: String = "320k",
+    /** 酷狗音质（128 / 320 / flac / high / hi-res / viper_tape）。 */
+    val kugouQualityWifi: String = "flac",
+    val kugouQualityMobile: String = "128",
+    /** 酷狗听歌数据云同步：上报真实播放事件（start/end）到当前酷狗账号。 */
+    val kugouListenReport: Boolean = true,
     val openPlayerOnPlay: Boolean = true,
     val autoUpdateCheck: Boolean = true,
     val neteaseQualityWifi: String = "exhigh",

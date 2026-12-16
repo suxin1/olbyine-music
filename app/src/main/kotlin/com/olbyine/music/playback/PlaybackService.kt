@@ -271,6 +271,9 @@ class PlaybackService : MediaSessionService() {
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
                 app.lyricsHub.setCurrent(player.currentMediaItem?.mediaId)
             }
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                notifyKugouListenTrackChanged(player)
+            }
             if (events.containsAny(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED)) {
                 preferences.edit()
                     .putBoolean(SettingsRepository.KEY_PLAY_SHUFFLE, player.shuffleModeEnabled)
@@ -293,13 +296,17 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            if (playbackState == Player.STATE_ENDED) playCounter.onPlaythroughEnded()
+            if (playbackState == Player.STATE_ENDED) {
+                playCounter.onPlaythroughEnded()
+                app.kugouListenReporter.onPlaybackEnded()
+            }
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                 transitions?.onDiscontinuity()
                 playCounter.onSeek()
+                app.kugouListenReporter.onSeek()
             }
             lyricOutputs?.onPlayerChanged()
         }
@@ -346,11 +353,22 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            app.kugouListenReporter.onPlayingChanged(isPlaying)
             if (!isPlaying) return
             handler.postDelayed({
                 if (exoPlayer?.isPlaying == true) errorTimes.clear()
             }, 5_000L)
         }
+    }
+
+    /** 切歌边沿：先结算上一首，再按 `kg://...?aid=` 为酷狗曲目开新段。 */
+    private fun notifyKugouListenTrackChanged(player: Player) {
+        val item = player.currentMediaItem
+        app.kugouListenReporter.onTrackChanged(
+            trackId = item?.mediaId,
+            mixsongid = item?.localConfiguration?.uri?.getQueryParameter("aid"),
+            playing = player.isPlaying,
+        )
     }
 
     @OptIn(UnstableApi::class)
@@ -603,6 +621,22 @@ class PlaybackService : MediaSessionService() {
                 }
                 return@Factory spec.withUri(Uri.parse(url))
             }
+            if (spec.uri.scheme == "kg") {
+                val hash = spec.uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: throw IOException("无效的酷狗歌曲")
+                val url = try {
+                    kotlinx.coroutines.runBlocking {
+                        app.kugou.playUrl(
+                            hash = hash,
+                            quality = spec.uri.getQueryParameter("q") ?: kugouStreamQuality(),
+                            albumId = spec.uri.getQueryParameter("alb"),
+                            albumAudioId = spec.uri.getQueryParameter("aid"),
+                        ).url
+                    }
+                } catch (error: Exception) {
+                    throw IOException(error.message ?: "酷狗无法播放这首歌", error)
+                }
+                return@Factory spec.withUri(Uri.parse(url))
+            }
             if (spec.uri.scheme != "ncm") return@Factory spec
             val id = spec.uri.lastPathSegment?.toLongOrNull() ?: throw IOException("无效的网易云歌曲")
             val url = try {
@@ -668,6 +702,10 @@ class PlaybackService : MediaSessionService() {
 
     private fun kuwoStreamQuality(): String = app.settings.settings.value.let {
         if (com.olbyine.music.data.NetworkState.onCellular()) it.kuwoQualityMobile else it.kuwoQualityWifi
+    }
+
+    private fun kugouStreamQuality(): String = app.settings.settings.value.let {
+        if (com.olbyine.music.data.NetworkState.onCellular()) it.kugouQualityMobile else it.kugouQualityWifi
     }
 
     private fun resolveKuwoUrl(id: Long, requested: String? = null): String {

@@ -21,6 +21,16 @@ data class NeteaseDownloadInfo(
     val coverUrl: String = "",
 )
 
+/** 下载用的通用曲目元数据，网易云 / 酷狗等在线音源都转换成它再写入本地文件。 */
+data class DownloadTrackMeta(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val coverUrl: String = "",
+)
+
 data class DownloadedSong(
     val fileName: String,
     val folder: String,
@@ -48,12 +58,32 @@ class NeteaseDownloader(private val context: Context) {
         saveLyrics: Boolean,
         saveCover: Boolean,
         onProgress: (Long, Long) -> Unit,
+    ): DownloadedSong = download(
+        DownloadTrackMeta(
+            id = song.id.toString(),
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            durationMs = song.durationMs,
+            coverUrl = song.coverUrl.orEmpty(),
+        ),
+        info, lyrics, saveLyrics, saveCover, onProgress,
+    )
+
+    /** 通用下载入口：各在线音源解析出直链后共用同一套 MediaStore / 标签 / 封面写入逻辑。 */
+    suspend fun download(
+        meta: DownloadTrackMeta,
+        info: NeteaseDownloadInfo,
+        lyrics: StoredLyrics?,
+        saveLyrics: Boolean,
+        saveCover: Boolean,
+        onProgress: (Long, Long) -> Unit,
     ): DownloadedSong = withContext(Dispatchers.IO) {
         val extension = extensionFor(info)
         val extras = saveLyrics || saveCover
-        val base = baseName(song)
+        val base = baseName(meta)
         val relative = if (extras) "$FOLDER/$base/" else "$FOLDER/"
-        val temp = File(workDir(), "pending-${song.id}.$extension")
+        val temp = File(workDir(), "pending-${meta.id}.$extension")
         var written = 0L
         var completed = false
         try {
@@ -105,10 +135,10 @@ class NeteaseDownloader(private val context: Context) {
             val stem = audioName.substringBeforeLast('.')
             val cover = if (info.coverUrl.isNotBlank()) fetchCover(info.coverUrl) else null
             val baseTags = AudioTags(
-                title = song.title,
-                artist = song.artist,
-                album = song.album,
-                albumArtist = song.artists.firstOrNull().orEmpty(),
+                title = meta.title,
+                artist = meta.artist,
+                album = meta.album,
+                albumArtist = meta.artist,
                 trackNumber = 0,
                 year = 0,
                 cover = null,
@@ -132,7 +162,7 @@ class NeteaseDownloader(private val context: Context) {
             runCatching { pristine.delete() }
             val tagged = AudioTagWriter.supports(actual) && AudioTagWriter.tagPresent(temp, actual)
             val coverEmbedded = AudioTagWriter.supports(actual) && AudioTagWriter.coverSize(temp, actual) > 0
-            val uri = publishAudio(temp, audioName, actual, song, relative)
+            val uri = publishAudio(temp, audioName, actual, meta, relative)
             val coverUri = if (saveCover && cover != null) {
                 writeAux("$stem.jpg", "image/jpeg", cover, relative)
             } else {
@@ -165,7 +195,7 @@ class NeteaseDownloader(private val context: Context) {
         }
     }
 
-    private fun publishAudio(file: File, fileName: String, extension: String, song: NeteaseSong, relative: String): Uri {
+    private fun publishAudio(file: File, fileName: String, extension: String, meta: DownloadTrackMeta, relative: String): Uri {
         val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val attempts = listOf(
             Triple(files, MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO, true),
@@ -175,7 +205,7 @@ class NeteaseDownloader(private val context: Context) {
         var lastError: Throwable? = null
         attempts.forEach { (collection, mediaType, pending) ->
             try {
-                return insertAudio(collection, mediaType, pending, file, fileName, extension, song, relative)
+                return insertAudio(collection, mediaType, pending, file, fileName, extension, meta, relative)
             } catch (error: Throwable) {
                 lastError = error
             }
@@ -190,7 +220,7 @@ class NeteaseDownloader(private val context: Context) {
         file: File,
         fileName: String,
         extension: String,
-        song: NeteaseSong,
+        meta: DownloadTrackMeta,
         relative: String,
     ): Uri {
         deleteExisting(collection, fileName, relative)
@@ -198,10 +228,10 @@ class NeteaseDownloader(private val context: Context) {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeFor(extension))
             put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
-            put(MediaStore.MediaColumns.TITLE, song.title)
-            put(MediaStore.MediaColumns.ARTIST, song.artist)
-            put(MediaStore.MediaColumns.ALBUM, song.album)
-            put(MediaStore.MediaColumns.DURATION, song.durationMs)
+            put(MediaStore.MediaColumns.TITLE, meta.title)
+            put(MediaStore.MediaColumns.ARTIST, meta.artist)
+            put(MediaStore.MediaColumns.ALBUM, meta.album)
+            put(MediaStore.MediaColumns.DURATION, meta.durationMs)
             put(MediaStore.Files.FileColumns.MEDIA_TYPE, mediaType)
             if (pending) put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -309,10 +339,12 @@ class NeteaseDownloader(private val context: Context) {
         Unit
     }
 
-    suspend fun discard(songId: Long) = withContext(Dispatchers.IO) {
+    suspend fun discard(songId: Long) = discard(songId.toString())
+
+    suspend fun discard(id: String) = withContext(Dispatchers.IO) {
         runCatching {
             workDir().listFiles()?.forEach { file ->
-                if (file.name.startsWith("pending-$songId.")) file.delete()
+                if (file.name.startsWith("pending-$id.")) file.delete()
             }
         }
         Unit
@@ -345,13 +377,13 @@ class NeteaseDownloader(private val context: Context) {
         names
     }.getOrDefault(emptySet())
 
-    private fun baseName(song: NeteaseSong): String {
-        val title = song.title.ifBlank { "未知歌曲" }
-        val raw = "${song.artist.replace("/", "、").ifBlank { "未知艺术家" }} - $title"
+    private fun baseName(meta: DownloadTrackMeta): String {
+        val title = meta.title.ifBlank { "未知歌曲" }
+        val raw = "${meta.artist.replace("/", "、").ifBlank { "未知艺术家" }} - $title"
         val cleaned = raw.map { character ->
             if (character in ILLEGAL || character.code < 0x20) '_' else character
         }.joinToString("").trim().trimEnd('.')
-        return cleaned.take(96).ifBlank { "netease_${song.id}" }
+        return cleaned.take(96).ifBlank { "song_${meta.id}" }
     }
 
     private fun extensionFor(info: NeteaseDownloadInfo): String {
@@ -368,7 +400,7 @@ class NeteaseDownloader(private val context: Context) {
                     path.endsWith(".mp3") -> "mp3"
                     path.endsWith(".m4a") || path.endsWith(".mp4") -> "m4a"
                     path.endsWith(".wav") -> "wav"
-                    info.level == "lossless" || info.level == "hires" || info.level == "jymaster" -> "flac"
+                    info.level in setOf("lossless", "hires", "jymaster", "flac", "high", "hi-res", "viper_tape") -> "flac"
                     else -> "mp3"
                 }
             }

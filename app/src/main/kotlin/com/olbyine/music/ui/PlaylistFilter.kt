@@ -73,6 +73,13 @@ internal fun NeteaseSong.filterSong(): FilterSong = FilterSong(
     ncmId = id,
 )
 
+/** 酷狗歌曲转筛选信息：key 用 `kg:<hash>`，曲风按歌名 + 歌手在网易云百科里读。 */
+internal fun com.olbyine.music.data.KugouSong.filterSong(): FilterSong = FilterSong(
+    key = "kg:${hash.lowercase()}",
+    title = title,
+    artists = PlaylistFilter.splitArtists(artist),
+)
+
 /**
  * 歌单筛选：按歌手、语种、曲风、最近常听。筛选条件编码成字符串，方便 rememberSaveable：
  * "artist:名字"、"lang:日语"、"genre:流行"、"recent:week"、"recent:most"。

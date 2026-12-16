@@ -43,8 +43,11 @@ import java.util.Locale
 internal fun DownloadManagerPage(viewModel: MainViewModel) {
     val records by viewModel.downloadRecords.collectAsState()
     val active by viewModel.neteaseDownloads.collectAsState()
+    val kugouActive by viewModel.kugouDownloads.collectAsState()
     val running = active.values.filter { !it.done && !it.failed && !it.paused }
     val paused = active.values.filter { it.paused && !it.done && !it.failed }
+    val kugouRunning = kugouActive.values.filter { !it.done && !it.failed && !it.paused }
+    val kugouPaused = kugouActive.values.filter { it.paused && !it.done && !it.failed }
     var target by remember { mutableStateOf<DownloadRecord?>(null) }
     var clearDialog by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
@@ -96,7 +99,12 @@ internal fun DownloadManagerPage(viewModel: MainViewModel) {
         }
         running.forEach { state ->
             DownloadProgressRow(
-                state,
+                title = state.title,
+                levelLabel = NeteaseClient.qualityBadge(state.level),
+                paused = state.paused,
+                progress = state.progress,
+                bytes = state.bytes,
+                totalBytes = state.totalBytes,
                 onPause = { viewModel.pauseDownload(state.songId) },
                 onResume = null,
                 onCancel = { viewModel.cancelDownload(state.songId) },
@@ -104,17 +112,48 @@ internal fun DownloadManagerPage(viewModel: MainViewModel) {
         }
         paused.forEach { state ->
             DownloadProgressRow(
-                state,
+                title = state.title,
+                levelLabel = NeteaseClient.qualityBadge(state.level),
+                paused = state.paused,
+                progress = state.progress,
+                bytes = state.bytes,
+                totalBytes = state.totalBytes,
                 onPause = null,
                 onResume = { viewModel.resumeDownload(state.songId) },
                 onCancel = { viewModel.cancelDownload(state.songId) },
             )
         }
-        if (running.isNotEmpty() || paused.isNotEmpty()) Spacer(Modifier.height(6.dp))
-        if (records.isEmpty() && running.isEmpty() && paused.isEmpty()) {
+        kugouRunning.forEach { state ->
+            DownloadProgressRow(
+                title = state.title,
+                levelLabel = com.olbyine.music.data.KugouQuality.labels[state.level] ?: state.level,
+                paused = state.paused,
+                progress = state.progress,
+                bytes = state.bytes,
+                totalBytes = state.totalBytes,
+                onPause = { viewModel.pauseKugouDownload(state.hash) },
+                onResume = null,
+                onCancel = { viewModel.cancelKugouDownload(state.hash) },
+            )
+        }
+        kugouPaused.forEach { state ->
+            DownloadProgressRow(
+                title = state.title,
+                levelLabel = com.olbyine.music.data.KugouQuality.labels[state.level] ?: state.level,
+                paused = state.paused,
+                progress = state.progress,
+                bytes = state.bytes,
+                totalBytes = state.totalBytes,
+                onPause = null,
+                onResume = { viewModel.resumeKugouDownload(state.hash) },
+                onCancel = { viewModel.cancelKugouDownload(state.hash) },
+            )
+        }
+        if (running.isNotEmpty() || paused.isNotEmpty() || kugouRunning.isNotEmpty() || kugouPaused.isNotEmpty()) Spacer(Modifier.height(6.dp))
+        if (records.isEmpty() && running.isEmpty() && paused.isEmpty() && kugouRunning.isEmpty() && kugouPaused.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
                 Text(
-                    "在网易云歌单里长按爱心，或在播放页左下角菜单里选「下载」，即可保存到本地。",
+                    "在网易云歌单里长按爱心、播放页菜单里选「下载」，或在酷狗歌曲右侧点下载按钮，即可保存到本地。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -200,7 +239,12 @@ internal fun DownloadManagerPage(viewModel: MainViewModel) {
 
 @Composable
 private fun DownloadProgressRow(
-    state: com.olbyine.music.NeteaseDownloadState,
+    title: String,
+    levelLabel: String,
+    paused: Boolean,
+    progress: Float,
+    bytes: Long,
+    totalBytes: Long,
     onPause: (() -> Unit)?,
     onResume: (() -> Unit)?,
     onCancel: () -> Unit,
@@ -227,20 +271,20 @@ private fun DownloadProgressRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     buildString {
-                        if (state.paused) append("已暂停 · ")
-                        append(NeteaseClient.qualityBadge(state.level))
+                        if (paused) append("已暂停 · ")
+                        append(levelLabel)
                         append(" · ")
-                        if (state.totalBytes > 0L) {
-                            append("${(state.progress * 100).toInt()}% · ")
-                            append(formatDownloadSize(state.bytes))
+                        if (totalBytes > 0L) {
+                            append("${(progress * 100).toInt()}% · ")
+                            append(formatDownloadSize(bytes))
                             append(" / ")
-                            append(formatDownloadSize(state.totalBytes))
+                            append(formatDownloadSize(totalBytes))
                         } else {
                             append("下载中 · ")
-                            append(formatDownloadSize(state.bytes))
+                            append(formatDownloadSize(bytes))
                         }
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -258,7 +302,7 @@ private fun DownloadProgressRow(
         }
         Spacer(Modifier.height(8.dp))
         androidx.compose.material3.LinearProgressIndicator(
-            progress = { if (state.progress > 0f) state.progress else 0.02f },
+            progress = { if (progress > 0f) progress else 0.02f },
             modifier = Modifier.fillMaxWidth(),
         )
     }

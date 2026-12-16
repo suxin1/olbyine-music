@@ -387,6 +387,11 @@ class PlaybackConnection(context: Context) {
         val fresh = uri.buildUpon().clearQuery()
             .apply {
                 if (uri.getQueryParameter("lx") == "1") appendQueryParameter("lx", "1")
+                // 酷狗的 album_audio_id / album_id 必须保留：丢了会解析到无关音源或直接失败
+                if (uri.scheme == "kg") {
+                    uri.getQueryParameter("aid")?.let { appendQueryParameter("aid", it) }
+                    uri.getQueryParameter("alb")?.let { appendQueryParameter("alb", it) }
+                }
                 if (quality != null) appendQueryParameter("q", quality)
             }
             .appendQueryParameter("r", System.currentTimeMillis().toString()).build()

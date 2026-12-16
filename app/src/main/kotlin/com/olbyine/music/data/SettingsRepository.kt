@@ -173,6 +173,12 @@ class SettingsRepository(context: Context) {
 
     fun setKuwoQualityMobile(value: String) = update { it.copy(kuwoQualityMobile = value) }
 
+    fun setKugouQualityWifi(value: String) = update { it.copy(kugouQualityWifi = value) }
+
+    fun setKugouQualityMobile(value: String) = update { it.copy(kugouQualityMobile = value) }
+
+    fun setKugouListenReport(value: Boolean) = update { it.copy(kugouListenReport = value) }
+
     fun setOpenPlayerOnPlay(value: Boolean) = update { it.copy(openPlayerOnPlay = value) }
 
     fun setAutoUpdateCheck(value: Boolean) = update { it.copy(autoUpdateCheck = value) }
@@ -289,6 +295,9 @@ class SettingsRepository(context: Context) {
             .putBoolean(KEY_NETEASE_DOWNLOAD_COVER, next.neteaseDownloadCover)
             .putString(KEY_KUWO_QUALITY_WIFI, next.kuwoQualityWifi)
             .putString(KEY_KUWO_QUALITY_MOBILE, next.kuwoQualityMobile)
+            .putString(KEY_KUGOU_QUALITY_WIFI, next.kugouQualityWifi)
+            .putString(KEY_KUGOU_QUALITY_MOBILE, next.kugouQualityMobile)
+            .putBoolean(KEY_KUGOU_LISTEN_REPORT, next.kugouListenReport)
             .putBoolean(KEY_OPEN_PLAYER_ON_PLAY, next.openPlayerOnPlay)
             .putBoolean(KEY_AUTO_UPDATE, next.autoUpdateCheck)
             .putString(KEY_NETEASE_QUALITY_WIFI, next.neteaseQualityWifi)
@@ -421,6 +430,9 @@ class SettingsRepository(context: Context) {
             neteaseDownloadCover = b(KEY_NETEASE_DOWNLOAD_COVER, false),
             kuwoQualityWifi = s(KEY_KUWO_QUALITY_WIFI, null) ?: s(KEY_KUWO_QUALITY, "320k") ?: "320k",
             kuwoQualityMobile = s(KEY_KUWO_QUALITY_MOBILE, null) ?: s(KEY_KUWO_QUALITY_WIFI, null) ?: "320k",
+            kugouQualityWifi = s(KEY_KUGOU_QUALITY_WIFI, null) ?: "flac",
+            kugouQualityMobile = s(KEY_KUGOU_QUALITY_MOBILE, null) ?: s(KEY_KUGOU_QUALITY_WIFI, null) ?: "128",
+            kugouListenReport = b(KEY_KUGOU_LISTEN_REPORT, true),
             openPlayerOnPlay = b(KEY_OPEN_PLAYER_ON_PLAY, true),
             autoUpdateCheck = b(KEY_AUTO_UPDATE, true),
             neteaseQualityWifi = s(KEY_NETEASE_QUALITY_WIFI, null) ?: s(KEY_NETEASE_QUALITY, null) ?: "exhigh",
@@ -469,6 +481,9 @@ class SettingsRepository(context: Context) {
         const val KEY_KUWO_QUALITY = "kuwo_quality"
         const val KEY_KUWO_QUALITY_WIFI = "kuwo_quality_wifi"
         const val KEY_KUWO_QUALITY_MOBILE = "kuwo_quality_mobile"
+        const val KEY_KUGOU_QUALITY_WIFI = "kugou_quality_wifi"
+        const val KEY_KUGOU_QUALITY_MOBILE = "kugou_quality_mobile"
+        const val KEY_KUGOU_LISTEN_REPORT = "kugou_listen_report"
         const val KEY_OPEN_PLAYER_ON_PLAY = "open_player_on_play"
         const val KEY_AUTO_UPDATE = "auto_update_check"
         const val KEY_NETEASE_QUALITY = "netease_quality"

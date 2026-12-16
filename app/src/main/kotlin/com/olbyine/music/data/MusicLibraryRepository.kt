@@ -500,7 +500,7 @@ class MusicLibraryRepository(private val context: Context) {
                     if (onlyMissing) " WHERE $COL_TAGS_SCANNED = 0" else "",
                 null,
             ).use { cursor -> buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))) } }
-        }.filterNot { it.second.startsWith("ncm://") }
+        }.filterNot { it.second.startsWith("ncm://") || it.second.startsWith("kg://") }
         if (targets.isEmpty()) return@withContext 0
         val gate = Semaphore(IMPORT_PARALLELISM)
         val done = java.util.concurrent.atomic.AtomicInteger(0)
@@ -696,7 +696,7 @@ class MusicLibraryRepository(private val context: Context) {
                 "SELECT $COL_ID, $COL_URI, $COL_DISPLAY_NAME FROM $TABLE_TRACKS WHERE $COL_COMPOSER IS NULL",
                 null,
             ).use { cursor -> buildList { while (cursor.moveToNext()) add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2).orEmpty())) } }
-        }.filterNot { row -> row.second.startsWith("ncm://") || row.second.startsWith("sc://") || row.second.startsWith("kw://") || row.second.startsWith("nd:") }
+        }.filterNot { row -> row.second.startsWith("ncm://") || row.second.startsWith("sc://") || row.second.startsWith("kw://") || row.second.startsWith("kg://") || row.second.startsWith("nd:") }
         if (rows.isEmpty()) return@withContext 0
         var done = 0
         rows.chunked(24).forEach { chunk ->
@@ -1258,7 +1258,7 @@ class MusicLibraryRepository(private val context: Context) {
                     }
                 }
             }
-        }.filterNot { it.uri.startsWith("ncm://") || it.uri.startsWith("sc://") }
+        }.filterNot { it.uri.startsWith("ncm://") || it.uri.startsWith("sc://") || it.uri.startsWith("kg://") }
         if (rows.isEmpty()) return@withContext 0
         val fixed = rows.mapNotNull { row ->
             val read = runCatching { readMetadata(Uri.parse(row.uri), row.name) }.getOrNull()

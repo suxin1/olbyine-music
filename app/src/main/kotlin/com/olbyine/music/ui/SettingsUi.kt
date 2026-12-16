@@ -529,6 +529,7 @@ private fun AppearancePage(state: MainUiState, viewModel: MainViewModel, onPickB
                     listOf(
                         "netease" to "网易云",
                         "kuwo" to "洛雪",
+                        "kugou" to "酷狗",
                         "soundcloud" to "SoundCloud",
                         "navidrome" to "Navidrome",
                     ),
@@ -1107,6 +1108,8 @@ private fun LibrarySettingsPage(state: MainUiState, viewModel: MainViewModel) {
 private fun OnlineSettingsPage(state: MainUiState, viewModel: MainViewModel, onExternalLyrics: () -> Unit, onNeteaseLogin: () -> Unit) {
     val settings = state.settings
     val netease by viewModel.neteaseState.collectAsState()
+    val kugou by viewModel.kugouState.collectAsState()
+    val kugouServer by viewModel.kugouServer.state.collectAsState()
     val apple by viewModel.appleMusicSettings.collectAsState()
     var tokenDialog by remember { mutableStateOf(false) }
     var verifying by remember { mutableStateOf<String?>(null) }
@@ -1174,6 +1177,79 @@ private fun OnlineSettingsPage(state: MainUiState, viewModel: MainViewModel, onE
         Text(
             "内置搜索、榜单与歌单走酷我接口；导入洛雪自定义源后，播放地址会优先交给脚本获取，" +
                 "脚本失败才回退到内置直链。选无损 / Hi-Res 时只有脚本声明了对应档位才会真的取到 flac。",
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    SettingsGroup("酷狗音乐") {
+        if (kugou.loggedIn) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                UrlImage(kugou.avatarUrl, Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(kugou.nickname?.takeIf(String::isNotBlank) ?: "酷狗用户", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when {
+                            kugou.loginExpired -> "登录已过期，请在酷狗页面重新登录"
+                            kugou.vip -> "VIP 账号"
+                            else -> "已登录"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (kugou.loginExpired) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                PillButton("退出", viewModel::logoutKugou, style = PillStyle.OUTLINED, height = 34.dp)
+            }
+        } else {
+            LinkRow(
+                Icons.Rounded.Cloud,
+                "登录酷狗音乐",
+                "到「流媒体 → 酷狗」页面点右上角登录，支持扫码或手机号验证码登录，登录后可使用我的歌单、每日推荐与 VIP 音质",
+            ) { viewModel.showMessage("请到「流媒体 → 酷狗」页面登录") }
+        }
+        GroupDivider()
+        ChoiceRow(
+            Icons.Rounded.HighQuality,
+            "Wi-Fi 音质",
+            "连 Wi-Fi 播放时使用；高于账号权益会自动降级；未登录时可能只有试听片段",
+            com.olbyine.music.data.KugouQuality.QUALITIES,
+            settings.kugouQualityWifi,
+            viewModel::setKugouQualityWifi,
+        )
+        GroupDivider()
+        ChoiceRow(
+            Icons.Rounded.HighQuality,
+            "移动数据音质",
+            "用移动数据播放时使用，可单独压低以省流量；高于账号权益会自动降级",
+            com.olbyine.music.data.KugouQuality.QUALITIES,
+            settings.kugouQualityMobile,
+            viewModel::setKugouQualityMobile,
+        )
+        GroupDivider()
+        SettingSwitch(
+            Icons.Rounded.Cloud,
+            "听歌数据云同步",
+            "把酷狗歌曲的真实播放记录上报到已登录账号（影响听歌记录与等级）；暂停和拖动不会产生额外时长",
+            settings.kugouListenReport,
+            viewModel::setKugouListenReport,
+        )
+        GroupDivider()
+        val serverStatus = when (val server = kugouServer) {
+            is com.olbyine.music.data.KugouServerState.Ready -> "运行中 · 端口 ${server.port}"
+            is com.olbyine.music.data.KugouServerState.Starting -> "正在启动…"
+            is com.olbyine.music.data.KugouServerState.Stopped -> "未启动（首次搜索或播放时自动启动）"
+            is com.olbyine.music.data.KugouServerState.Failed -> "启动失败：${server.reason}"
+        }
+        LinkRow(
+            Icons.Rounded.Dns,
+            "本地服务：$serverStatus",
+            "酷狗接口由应用内的本地服务提供（仅监听本机回环地址）；异常时可点按重启服务",
+            viewModel::restartKugouService,
+        )
+        GroupDivider()
+        Text(
+            "酷狗音乐为第三方非官方音源，仅供个人学习使用；登录凭据只保存在本机，不会随备份导出。",
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

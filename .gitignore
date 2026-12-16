@@ -15,3 +15,4 @@ captures/
 .cxx/
 keystore.properties
 keystore/
+.workbuddy/

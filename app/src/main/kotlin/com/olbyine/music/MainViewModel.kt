@@ -300,6 +300,134 @@ data class KuwoUiState(
     val message: String? = null,
 )
 
+enum class KugouTab(val label: String) {
+    RECOMMEND("推荐"),
+    RANK("排行"),
+    SEARCH("搜索"),
+    MINE("我的"),
+}
+
+enum class KugouLoginMode(val label: String) {
+    QR("扫码登录"),
+    PHONE("手机号登录"),
+}
+
+data class KugouCollection(
+    val title: String,
+    val subtitle: String? = null,
+    val coverUrl: String? = null,
+    val songs: List<com.olbyine.music.data.KugouSong> = emptyList(),
+    val loading: Boolean = false,
+    val fromMine: Boolean = false,
+    /** 是否是「我喜欢」歌单（收藏 / 取消收藏时同步增删当前列表里的歌）。 */
+    val isFavorites: Boolean = false,
+    /** 歌单创建者昵称（详情 hero 用）。 */
+    val creator: String? = null,
+    /** 播放次数（详情 hero 用）。 */
+    val playCount: Long = 0L,
+    /** 是否已订阅该歌单（含本地即时缓存）。 */
+    val collected: Boolean = false,
+    /** 订阅歌单的稳定标识，取消订阅时传给服务端。 */
+    val collectKey: String? = null,
+    /** 当前歌单的 listid（写操作 / 取消订阅用）。 */
+    val listId: String? = null,
+    /** 是否是可编辑的自建歌单（改名 / 删除 / 加歌 / 移歌 / 保存歌曲顺序）。 */
+    val isOwn: Boolean = false,
+    /** `/user/playlist` 逐条 `list_ver`，保存歌单内歌曲顺序的乐观锁。 */
+    val listVer: String? = null,
+    /** 歌单评论目标 id（gid）；为空表示该歌单不支持评论。 */
+    val commentId: String? = null,
+    /** 歌单歌曲总数（brief 里的 songCount；详情只加载前 100 首，用于判断能否整体排序）。 */
+    val totalCount: Int = 0,
+    /** 歌单简介（编辑歌单时回填，保存时原样回传避免误清空）。 */
+    val intro: String? = null,
+)
+
+/** 歌单内「添加歌曲」选择器状态。 */
+data class KugouSongPickerState(
+    val playlistId: String,
+    val playlistName: String,
+    val query: String = "",
+    val results: List<com.olbyine.music.data.KugouSong> = emptyList(),
+    val searching: Boolean = false,
+    val adding: Boolean = false,
+    val addedHashes: Set<String> = emptySet(),
+    val message: String? = null,
+)
+
+/** 酷狗歌单详情「相似歌单」弹层状态（`/playlist/similar`）。 */
+data class KugouSimilarState(
+    val sourceId: String,
+    val sourceTitle: String? = null,
+    val items: List<com.olbyine.music.data.KugouPlaylistBrief> = emptyList(),
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+)
+
+data class KugouUiState(
+    val tab: KugouTab = KugouTab.RECOMMEND,
+    val query: String = "",
+    val searching: Boolean = false,
+    val results: List<com.olbyine.music.data.KugouSong> = emptyList(),
+    val message: String? = null,
+    // 登录态
+    val loggedIn: Boolean = false,
+    val loginExpired: Boolean = false,
+    val userid: String? = null,
+    val nickname: String? = null,
+    val avatarUrl: String? = null,
+    val vip: Boolean = false,
+    // 收藏（「我喜欢」歌单，存的是小写 hash）
+    val favoriteHashes: Set<String> = emptySet(),
+    val favoritesLoading: Boolean = false,
+    val favoritesLoaded: Boolean = false,
+    // 登录对话框（扫码 / 手机号）
+    val loginDialog: Boolean = false,
+    val loginMode: KugouLoginMode = KugouLoginMode.QR,
+    val qrKey: String? = null,
+    val qrUrl: String? = null,
+    val qrBase64: String? = null,
+    val qrStatus: Int? = null,
+    val qrLoading: Boolean = false,
+    val qrError: String? = null,
+    val phoneSending: Boolean = false,
+    val phoneLoggingIn: Boolean = false,
+    val phoneCountdown: Int = 0,
+    val phoneError: String? = null,
+    val phoneInfo: String? = null,
+    val phoneAccounts: List<com.olbyine.music.data.KugouLoginAccount> = emptyList(),
+    // 歌单发现（并入推荐 tab）
+    val categories: List<com.olbyine.music.data.KugouPlaylistCategory> = emptyList(),
+    val discoverCategory: String = "",
+    val discoverPlaylists: List<com.olbyine.music.data.KugouPlaylistBrief> = emptyList(),
+    val discoverPage: Int = 1,
+    val discoverEnd: Boolean = false,
+    val discoverLoading: Boolean = false,
+    val discoverLoaded: Boolean = false,
+    /** 已订阅歌单标识集合（本地即时状态，服务端拉取后校正）。 */
+    val collectedIds: Set<String> = emptySet(),
+    // 搜索：歌单结果
+    val playlistResults: List<com.olbyine.music.data.KugouPlaylistBrief> = emptyList(),
+    val playlistSearching: Boolean = false,
+    // 推荐 / 排行 / 我的
+    val daily: List<com.olbyine.music.data.KugouSong> = emptyList(),
+    val dailyLoading: Boolean = false,
+    val ranks: List<com.olbyine.music.data.KugouRank> = emptyList(),
+    val ranksLoading: Boolean = false,
+    val myPlaylists: List<com.olbyine.music.data.KugouPlaylistBrief> = emptyList(),
+    val mineLoading: Boolean = false,
+    val mineLoaded: Boolean = false,
+    // 歌单 / 榜单详情页
+    val collection: KugouCollection? = null,
+    /** `/user/playlist` 列表级 `total_ver`（歌单改名 / 删除 / 排序的乐观锁）。 */
+    val totalVer: Long = 0L,
+    /** 歌单内「添加歌曲」选择器（非空时展示弹层）。 */
+    val songPicker: KugouSongPickerState? = null,
+    /** 歌单详情「相似歌单」弹层（非空时展示弹层）。 */
+    val similar: KugouSimilarState? = null,
+)
+
 data class BackupUiState(
     val busy: Boolean = false,
     val message: String? = null,
@@ -319,6 +447,54 @@ data class NeteaseDownloadState(
     val bytes: Long = 0L,
     val totalBytes: Long = 0L,
 )
+
+data class KugouDownloadState(
+    val hash: String,
+    val title: String,
+    val level: String,
+    val progress: Float = 0f,
+    val done: Boolean = false,
+    val failed: Boolean = false,
+    val paused: Boolean = false,
+    val fileName: String = "",
+    val bytes: Long = 0L,
+    val totalBytes: Long = 0L,
+)
+
+enum class KugouCommentKind { SONG, PLAYLIST }
+
+data class KugouCommentUiState(
+    val kind: KugouCommentKind = KugouCommentKind.SONG,
+    val song: com.olbyine.music.data.KugouSong? = null,
+    /** 歌单评论目标 id（gid）与标题（`kind == PLAYLIST` 时有效）。 */
+    val playlistId: String? = null,
+    val playlistTitle: String? = null,
+    val comments: List<com.olbyine.music.data.KugouComment> = emptyList(),
+    val hotComments: List<com.olbyine.music.data.KugouComment> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    /** 评论区 id（`/comment/music` 顶层 childrenid），楼层接口 special_id 兜底。 */
+    val childrenId: String = "",
+    val loading: Boolean = false,
+    val error: String? = null,
+    val sending: Boolean = false,
+    val input: String = "",
+    val message: String? = null,
+    /** 楼中楼线程：当前打开的顶层评论（null = 主列表）。 */
+    val thread: com.olbyine.music.data.KugouComment? = null,
+    val replies: List<com.olbyine.music.data.KugouComment> = emptyList(),
+    val repliesPage: Int = 1,
+    val repliesLoading: Boolean = false,
+    val repliesMore: Boolean = true,
+    /** 正在回复的目标评论（主列表里的顶层评论，或楼层内的某条回复）。 */
+    val replyTarget: com.olbyine.music.data.KugouComment? = null,
+) {
+    val active: Boolean
+        get() = if (kind == KugouCommentKind.PLAYLIST) !playlistId.isNullOrBlank() else song != null
+
+    val targetTitle: String
+        get() = if (kind == KugouCommentKind.PLAYLIST) playlistTitle.orEmpty() else song?.title.orEmpty()
+}
 
 data class CollectionResumePoint(
     val songId: Long,
@@ -367,11 +543,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val downloadRecords: StateFlow<List<com.olbyine.music.data.DownloadRecord>> = _downloadRecords
     private val _neteaseDownloads = MutableStateFlow<Map<Long, NeteaseDownloadState>>(emptyMap())
     val neteaseDownloads: StateFlow<Map<Long, NeteaseDownloadState>> = _neteaseDownloads
+    private val _kugouDownloads = MutableStateFlow<Map<String, KugouDownloadState>>(emptyMap())
+    val kugouDownloads: StateFlow<Map<String, KugouDownloadState>> = _kugouDownloads
+    private val _kugouComments = MutableStateFlow(KugouCommentUiState())
+    val kugouComments: StateFlow<KugouCommentUiState> = _kugouComments
     private val _netease = MutableStateFlow(NeteaseUiState(account = app.netease.account.value))
     val neteaseState: StateFlow<NeteaseUiState> = _netease
     private val _kuwo = MutableStateFlow(KuwoUiState())
     val kuwoState: StateFlow<KuwoUiState> = _kuwo
     private var kuwoJob: Job? = null
+    private val _kugou = MutableStateFlow(KugouUiState())
+    val kugouState: StateFlow<KugouUiState> = _kugou
+    private var kugouJob: Job? = null
+    private var kugouDailyJob: Job? = null
+    private var kugouCategoriesJob: Job? = null
+    private var kugouDiscoverJob: Job? = null
+    private var kugouPlaylistSearchJob: Job? = null
+    private var kugouCollectJob: Job? = null
+    private var kugouRanksJob: Job? = null
+    private var kugouMineJob: Job? = null
+    private var kugouCollectionJob: Job? = null
+    private var kugouLoginJob: Job? = null
+    private var kugouCaptchaJob: Job? = null
+    private var kugouPhoneLoginJob: Job? = null
+    private var kugouCountdownJob: Job? = null
+    private var kugouFavoritesJob: Job? = null
+    private var kugouMutateJob: Job? = null
+    private var kugouPickerJob: Job? = null
+    private var kugouSimilarJob: Job? = null
+    /** 当前账号「我喜欢」歌单的 listid（写接口用）与歌曲记录 fileid（取消收藏删除用）。 */
+    private var kugouFavoriteListId: String? = null
+    private var kugouFavoriteFileIds: Map<String, String> = emptyMap()
+    /** 正在与服务器同步的红心 hash，避免同一首歌连点造成竞态。 */
+    private val kugouFavoriteBusy = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** 多账号选择二次登录时复用的手机号与验证码（不进入 UI 状态）。 */
+    private var pendingKugouPhone: Pair<String, String>? = null
+    /** 设置页读取本地服务状态 / 重启服务用。 */
+    val kugouServer get() = app.kugouServer
     private val _backupState = MutableStateFlow(BackupUiState())
     val backupState: StateFlow<BackupUiState> = _backupState
     private val _appUpdate = MutableStateFlow<com.olbyine.music.data.AppUpdate?>(null)
@@ -545,6 +753,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         _collectionResume.value = readResumePoints()
+        viewModelScope.launch {
+            runCatching { app.kugouAuth.refresh() }
+            app.kugouAuth.state.collect { syncKugouAuth(it) }
+        }
         viewModelScope.launch { app.neteaseDownloader.clearPending() }
         readActiveCollection()
         if (settingsRepository.settings.value.autoUpdateCheck) checkForUpdates()
@@ -1444,6 +1656,391 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         downloadJobs[song.id] = job
     }
 
+    // ==================== 酷狗下载 ====================
+
+    private val kugouDownloadJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val kugouDownloadSongs = java.util.concurrent.ConcurrentHashMap<String, com.olbyine.music.data.KugouSong>()
+
+    fun pauseKugouDownload(hash: String) {
+        kugouDownloadJobs.remove(hash)?.cancel()
+        _kugouDownloads.update { map ->
+            val current = map[hash] ?: return@update map
+            if (current.done || current.failed) map else map + (hash to current.copy(paused = true))
+        }
+        val state = _kugouDownloads.value[hash] ?: return
+        app.downloadNotifier.paused(hash.hashCode().toLong(), state.title, state.bytes)
+        message.value = "已暂停「${state.title}」"
+    }
+
+    fun resumeKugouDownload(hash: String) {
+        val state = _kugouDownloads.value[hash] ?: return
+        if (state.done || state.failed || !state.paused) return
+        val song = kugouDownloadSongs[hash] ?: return
+        startKugouDownload(song, state.level)
+        message.value = "继续下载「${state.title}」"
+    }
+
+    fun cancelKugouDownload(hash: String) {
+        val job = kugouDownloadJobs.remove(hash)
+        kugouDownloadSongs.remove(hash)
+        val state = _kugouDownloads.value[hash]
+        _kugouDownloads.update { it - hash }
+        app.downloadNotifier.cancel(hash.hashCode().toLong())
+        viewModelScope.launch {
+            runCatching { job?.cancelAndJoin() }
+            app.neteaseDownloader.discard(hash)
+        }
+        if (state != null) message.value = "已取消「${state.title}」"
+    }
+
+    fun downloadKugouSong(song: com.olbyine.music.data.KugouSong, level: String) {
+        if (_kugouDownloads.value[song.hash]?.let { !it.done && !it.failed && !it.paused } == true) return
+        startKugouDownload(song, level)
+    }
+
+    private fun startKugouDownload(song: com.olbyine.music.data.KugouSong, level: String) {
+        val hash = song.hash
+        kugouDownloadSongs[hash] = song
+        val saveCover = settingsRepository.settings.value.neteaseDownloadCover
+        val existing = _kugouDownloads.value[hash]
+        val resumeBytes = if (existing?.paused == true) existing.bytes else 0L
+        _kugouDownloads.update {
+            it + (hash to KugouDownloadState(hash, song.title, level, bytes = resumeBytes))
+        }
+        val notifyId = hash.hashCode().toLong()
+        app.downloadNotifier.progress(notifyId, song.title, resumeBytes, 0L)
+        val job = viewModelScope.launch {
+            try {
+                var lastReport = 0L
+                val result = app.kugouDownloader.download(song, level, saveCover) { written, total ->
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport < 350L && (total <= 0L || written < total)) return@download
+                    lastReport = now
+                    val fraction = if (total > 0L) (written.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    _kugouDownloads.update { map ->
+                        val current = map[hash] ?: return@update map
+                        map + (hash to current.copy(progress = fraction, bytes = written, totalBytes = total, paused = false))
+                    }
+                    app.downloadNotifier.progress(notifyId, song.title, written, total)
+                }
+                app.downloadRecords.add(
+                    com.olbyine.music.data.DownloadRecord(
+                        songId = notifyId,
+                        title = result.fileName.substringBeforeLast('.'),
+                        artist = song.artist,
+                        album = song.album,
+                        fileName = result.fileName,
+                        folder = result.folder,
+                        bytes = result.bytes,
+                        level = level,
+                        audioUri = result.audioUri,
+                        lyricsUri = result.lyricsUri,
+                        coverUri = result.coverUri,
+                        at = System.currentTimeMillis(),
+                        tagged = result.tagged,
+                        coverEmbedded = result.coverEmbedded,
+                    ),
+                )
+                _downloadRecords.value = app.downloadRecords.all()
+                _kugouDownloads.update { map ->
+                    val current = map[hash] ?: KugouDownloadState(hash, song.title, level)
+                    map + (hash to current.copy(progress = 1f, done = true, fileName = result.fileName, bytes = result.bytes))
+                }
+                app.downloadNotifier.done(notifyId, song.title, "酷狗 · ${com.olbyine.music.data.KugouQuality.labels[level] ?: level}")
+                message.value = "已下载「${song.title}」· ${result.folder}"
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugouDownloads.update { map ->
+                    val current = map[hash] ?: KugouDownloadState(hash, song.title, level)
+                    map + (hash to current.copy(failed = true))
+                }
+                val reason = error.message ?: "下载失败"
+                app.downloadNotifier.failed(notifyId, song.title, reason)
+                message.value = reason
+            } finally {
+                kugouDownloadJobs.remove(hash)
+            }
+        }
+        kugouDownloadJobs[hash] = job
+    }
+
+    // ==================== 酷狗评论 ====================
+
+    private var kugouCommentsJob: Job? = null
+    private var kugouRepliesJob: Job? = null
+    private var kugouSendJob: Job? = null
+
+    fun openKugouComments(song: com.olbyine.music.data.KugouSong) {
+        if (song.albumAudioId.isNullOrBlank()) {
+            message.value = "这首歌暂时不能评论"
+            return
+        }
+        kugouCommentsJob?.cancel()
+        kugouRepliesJob?.cancel()
+        kugouSendJob?.cancel()
+        _kugouComments.value = KugouCommentUiState(kind = KugouCommentKind.SONG, song = song)
+        loadKugouComments(1)
+    }
+
+    /** 打开当前歌单详情的歌单评论（目标 id 取 gid：`listCreateGid` → gid → id）。 */
+    fun openKugouPlaylistComments() {
+        val collection = _kugou.value.collection ?: return
+        val id = collection.commentId?.takeIf(String::isNotBlank)
+        if (id == null) {
+            _kugou.value = _kugou.value.copy(message = "这个歌单暂时不能评论")
+            return
+        }
+        kugouCommentsJob?.cancel()
+        kugouRepliesJob?.cancel()
+        kugouSendJob?.cancel()
+        _kugouComments.value = KugouCommentUiState(
+            kind = KugouCommentKind.PLAYLIST,
+            playlistId = id,
+            playlistTitle = collection.title,
+        )
+        loadKugouComments(1)
+    }
+
+    fun closeKugouComments() {
+        kugouCommentsJob?.cancel()
+        kugouRepliesJob?.cancel()
+        kugouSendJob?.cancel()
+        _kugouComments.value = KugouCommentUiState()
+    }
+
+    fun loadKugouComments(page: Int) {
+        val current = _kugouComments.value
+        val playlistTarget = current.kind == KugouCommentKind.PLAYLIST
+        val targetId = if (playlistTarget) {
+            current.playlistId?.takeIf(String::isNotBlank)
+        } else {
+            current.song?.albumAudioId?.takeIf(String::isNotBlank)
+        } ?: return
+        if (current.loading) return
+        kugouCommentsJob?.cancel()
+        kugouCommentsJob = viewModelScope.launch {
+            _kugouComments.value = current.copy(loading = true, error = null, message = null)
+            try {
+                val list = if (playlistTarget) {
+                    app.kugou.playlistComments(targetId, page, 30)
+                } else {
+                    app.kugou.comments(targetId, page, 30)
+                }
+                val now = _kugouComments.value
+                if (list == null) {
+                    _kugouComments.value = now.copy(loading = false, error = "评论加载失败")
+                    return@launch
+                }
+                _kugouComments.value = now.copy(
+                    comments = if (page <= 1) {
+                        list.comments
+                    } else {
+                        now.comments + list.comments.filter { item -> now.comments.none { it.id == item.id } }
+                    },
+                    hotComments = if (page <= 1) list.hotComments else now.hotComments,
+                    total = if (page <= 1) list.total else maxOf(now.total, list.total),
+                    childrenId = list.childrenId.takeIf { it.isNotBlank() } ?: now.childrenId,
+                    page = page,
+                    loading = false,
+                    error = null,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugouComments.value = _kugouComments.value.copy(
+                    loading = false,
+                    error = error.message ?: "评论加载失败",
+                )
+            }
+        }
+    }
+
+    /** 楼层接口 special_id：优先评论自带的 `special_child_id`，其次评论区 childrenid / 歌单 id / 歌曲 albumAudioId。 */
+    private fun kugouFloorSpecialId(state: KugouCommentUiState, comment: com.olbyine.music.data.KugouComment): String? =
+        comment.specialId?.takeIf(String::isNotBlank)
+            ?: state.childrenId.takeIf(String::isNotBlank)
+            ?: if (state.kind == KugouCommentKind.PLAYLIST) state.playlistId else state.song?.albumAudioId
+
+    /** 打开某条顶层评论的楼层回复页（对齐网易云「查看 N 条回复」）。 */
+    fun openKugouCommentThread(comment: com.olbyine.music.data.KugouComment) {
+        val cur = _kugouComments.value
+        if (comment.id.isBlank()) return
+        kugouRepliesJob?.cancel()
+        _kugouComments.value = cur.copy(
+            thread = comment,
+            replies = emptyList(),
+            repliesPage = 1,
+            repliesLoading = false,
+            repliesMore = true,
+            replyTarget = null,
+            error = null,
+        )
+        loadKugouReplies(1)
+    }
+
+    fun closeKugouCommentThread() {
+        kugouRepliesJob?.cancel()
+        val cur = _kugouComments.value
+        _kugouComments.value = cur.copy(
+            thread = null,
+            replies = emptyList(),
+            repliesPage = 1,
+            repliesLoading = false,
+            repliesMore = true,
+            replyTarget = null,
+            error = null,
+        )
+    }
+
+    fun loadKugouReplies(page: Int) {
+        val cur = _kugouComments.value
+        val thread = cur.thread ?: return
+        if (cur.repliesLoading) return
+        val playlist = cur.kind == KugouCommentKind.PLAYLIST
+        val specialId = kugouFloorSpecialId(cur, thread)?.takeIf(String::isNotBlank) ?: return
+        kugouRepliesJob?.cancel()
+        kugouRepliesJob = viewModelScope.launch {
+            _kugouComments.value = cur.copy(repliesLoading = true, error = null)
+            try {
+                val list = app.kugou.floorComments(
+                    specialId = specialId,
+                    tid = thread.id,
+                    mixsongid = if (playlist) null else cur.song?.albumAudioId,
+                    resourceType = if (playlist) "playlist" else "song",
+                    page = page,
+                    pageSize = 50,
+                )
+                val now = _kugouComments.value
+                if (now.thread?.id != thread.id) return@launch
+                if (list == null) {
+                    _kugouComments.value = now.copy(repliesLoading = false, error = "回复加载失败")
+                    return@launch
+                }
+                val merged = if (page <= 1) {
+                    list.comments
+                } else {
+                    now.replies + list.comments.filter { item -> now.replies.none { it.id == item.id } }
+                }
+                _kugouComments.value = now.copy(
+                    replies = merged,
+                    repliesPage = page,
+                    repliesLoading = false,
+                    repliesMore = list.comments.size >= 50 && (list.total <= 0 || merged.size < list.total),
+                    error = null,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugouComments.value = _kugouComments.value.copy(
+                    repliesLoading = false,
+                    error = error.message ?: "回复加载失败",
+                )
+            }
+        }
+    }
+
+    fun setKugouReplyTarget(comment: com.olbyine.music.data.KugouComment) {
+        _kugouComments.value = _kugouComments.value.copy(replyTarget = comment, message = null)
+    }
+
+    fun clearKugouReplyTarget() {
+        _kugouComments.value = _kugouComments.value.copy(replyTarget = null)
+    }
+
+    fun setKugouCommentInput(value: String) {
+        _kugouComments.value = _kugouComments.value.copy(input = value, message = null)
+    }
+
+    fun sendKugouComment() {
+        val current = _kugouComments.value
+        if (current.sending) return
+        val playlistTarget = current.kind == KugouCommentKind.PLAYLIST
+        val content = current.input.trim()
+        if (content.isBlank()) {
+            _kugouComments.value = current.copy(message = "请输入评论内容")
+            return
+        }
+        if (!_kugou.value.loggedIn || _kugou.value.loginExpired) {
+            _kugouComments.value = current.copy(message = "请先登录酷狗音乐")
+            return
+        }
+        val thread = current.thread
+        // 楼层回复页里不点具体回复时，默认回复楼主；主列表里点某条评论则是回复该楼
+        val replyTarget = current.replyTarget ?: thread
+        if (replyTarget == null) {
+            val targetId = if (playlistTarget) {
+                current.playlistId?.takeIf(String::isNotBlank)
+            } else {
+                current.song?.albumAudioId?.takeIf(String::isNotBlank)
+            } ?: return
+            kugouSendJob?.cancel()
+            kugouSendJob = viewModelScope.launch {
+                _kugouComments.value = _kugouComments.value.copy(sending = true, message = null)
+                try {
+                    if (playlistTarget) {
+                        app.kugou.sendPlaylistComment(targetId, content, current.playlistTitle)
+                    } else {
+                        app.kugou.sendComment(targetId, content)
+                    }
+                    _kugouComments.value = _kugouComments.value.copy(sending = false, input = "", message = null)
+                    loadKugouComments(1)
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    _kugouComments.value = _kugouComments.value.copy(
+                        sending = false,
+                        message = error.message ?: "评论发送失败",
+                    )
+                }
+            }
+            return
+        }
+        // 楼层回复（`/comment/floor/send`）：tid 恒为楼层根评论
+        val root = thread ?: replyTarget
+        val specialId = kugouFloorSpecialId(current, root)?.takeIf(String::isNotBlank) ?: return
+        val pid = if (thread != null && replyTarget.id != thread.id) replyTarget.id else null
+        val name = if (playlistTarget) current.playlistTitle else current.song?.title
+        kugouSendJob?.cancel()
+        kugouSendJob = viewModelScope.launch {
+            _kugouComments.value = _kugouComments.value.copy(sending = true, message = null)
+            try {
+                app.kugou.sendFloorReply(
+                    specialId = specialId,
+                    tid = root.id,
+                    content = content,
+                    resourceType = if (playlistTarget) "playlist" else "song",
+                    pid = pid,
+                    mixsongid = if (playlistTarget) null else current.song?.albumAudioId,
+                    name = name,
+                    replyUserName = replyTarget.nickname,
+                    replyContent = com.olbyine.music.data.stripKugouReplyQuote(replyTarget.content),
+                )
+                val now = _kugouComments.value
+                fun bump(item: com.olbyine.music.data.KugouComment) =
+                    if (item.id == root.id) item.copy(replyCount = item.replyCount + 1) else item
+                _kugouComments.value = now.copy(
+                    sending = false,
+                    input = "",
+                    replyTarget = null,
+                    message = null,
+                    comments = now.comments.map(::bump),
+                    hotComments = now.hotComments.map(::bump),
+                    thread = now.thread?.let(::bump),
+                )
+                if (now.thread != null) {
+                    val after = _kugouComments.value
+                    _kugouComments.value = after.copy(replies = emptyList(), repliesPage = 1, repliesMore = true, repliesLoading = false)
+                    loadKugouReplies(1)
+                } else {
+                    loadKugouComments(1)
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugouComments.value = _kugouComments.value.copy(
+                    sending = false,
+                    message = error.message ?: "回复发送失败",
+                )
+            }
+        }
+    }
+
     fun searchKuwo(query: String) {
         _kuwo.value = _kuwo.value.copy(query = query, searching = true, message = null)
         kuwoJob?.cancel()
@@ -1461,6 +2058,1267 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _kuwo.value = _kuwo.value.copy(searching = false, message = error.message ?: "搜索失败")
             }
         }
+    }
+
+    fun searchKugou(query: String) {
+        _kugou.value = _kugou.value.copy(query = query, searching = true, message = null)
+        kugouJob?.cancel()
+        searchKugouPlaylistsInternal(query)
+        if (query.isBlank()) {
+            _kugou.value = _kugou.value.copy(searching = false, results = emptyList())
+            return
+        }
+        kugouJob = viewModelScope.launch {
+            try {
+                val results = app.kugou.search(query)
+                _kugou.value = _kugou.value.copy(searching = false, results = results)
+                if (results.isEmpty()) _kugou.value = _kugou.value.copy(message = "没有找到相关歌曲")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(searching = false, message = error.message ?: "搜索失败")
+            }
+        }
+    }
+
+    fun clearKugouMessage() {
+        _kugou.value = _kugou.value.copy(message = null)
+    }
+
+    fun playKugou(songs: List<com.olbyine.music.data.KugouSong>, index: Int, shuffle: Boolean = false) {
+        if (songs.isEmpty()) return
+        val playable = songs.filter { it.isPlayable }
+        if (playable.isEmpty()) {
+            message.value = "没有可播放的歌曲"
+            return
+        }
+        val favorites = _kugou.value.favoriteHashes
+        val queue = playable.map { song -> song.toTrack().copy(favorite = song.hash.lowercase() in favorites) }
+        onlineTracks.value = onlineTracks.value + queue.associateBy(Track::id)
+        val selected = index.coerceIn(0, songs.lastIndex)
+        val start = songs.take(selected).count { it.isPlayable }.coerceIn(0, queue.lastIndex)
+        if (!shuffle && openPlayerIfCurrent(queue[start])) return
+        if (shuffle && !uiState.value.playback.shuffleEnabled) playback.toggleShuffle()
+        setPlayOrigin(null)
+        playback.playQueue(queue, if (shuffle) queue.indices.random() else start)
+        openPlayerForPlayback()
+    }
+
+    private fun syncKugouAuth(session: com.olbyine.music.data.KugouSession) {
+        val current = _kugou.value
+        if (current.loggedIn == session.loggedIn && current.loginExpired == session.expired &&
+            current.userid == session.userid && current.nickname == session.nickname &&
+            current.avatarUrl == session.avatarUrl && current.vip == session.vip
+        ) return
+        val accountChanged = current.userid != session.userid
+        var next = current.copy(
+            loggedIn = session.loggedIn,
+            loginExpired = session.expired,
+            userid = session.userid,
+            nickname = session.nickname,
+            avatarUrl = session.avatarUrl,
+            vip = session.vip,
+        )
+        if (!session.loggedIn || session.expired) {
+            // 登出 / 过期：丢弃未上报的播放段，避免用失效凭据补发
+            app.kugouListenReporter.discard()
+            next = next.copy(
+                myPlaylists = emptyList(),
+                mineLoaded = false,
+                mineLoading = false,
+                daily = emptyList(),
+                dailyLoading = false,
+                favoriteHashes = emptySet(),
+                favoritesLoaded = false,
+                favoritesLoading = false,
+                categories = emptyList(),
+                discoverPlaylists = emptyList(),
+                discoverLoaded = false,
+                collectedIds = emptySet(),
+                totalVer = 0L,
+                songPicker = null,
+                similar = null,
+                playlistResults = emptyList(),
+                collection = next.collection?.takeIf { !it.fromMine },
+            )
+            kugouMineJob?.cancel()
+            kugouDailyJob?.cancel()
+            kugouCategoriesJob?.cancel()
+            kugouDiscoverJob?.cancel()
+            kugouPlaylistSearchJob?.cancel()
+            kugouCollectJob?.cancel()
+            kugouFavoritesJob?.cancel()
+            kugouMutateJob?.cancel()
+            kugouPickerJob?.cancel()
+            kugouSimilarJob?.cancel()
+            kugouFavoriteListId = null
+            kugouFavoriteFileIds = emptyMap()
+        } else if (accountChanged) {
+            // 切换账号：清掉上一个账号的歌单 / 推荐 / 收藏，避免串号展示
+            // 播放段也属于旧账号，同样丢弃，防止听歌时长记到新账号
+            app.kugouListenReporter.discard()
+            next = next.copy(
+                myPlaylists = emptyList(),
+                mineLoaded = false,
+                daily = emptyList(),
+                favoriteHashes = emptySet(),
+                favoritesLoaded = false,
+                categories = emptyList(),
+                discoverPlaylists = emptyList(),
+                discoverLoaded = false,
+                collectedIds = emptySet(),
+                totalVer = 0L,
+                songPicker = null,
+                similar = null,
+                playlistResults = emptyList(),
+                collection = next.collection?.takeIf { !it.fromMine },
+            )
+            kugouMineJob?.cancel()
+            kugouDailyJob?.cancel()
+            kugouCategoriesJob?.cancel()
+            kugouDiscoverJob?.cancel()
+            kugouPlaylistSearchJob?.cancel()
+            kugouCollectJob?.cancel()
+            kugouFavoritesJob?.cancel()
+            kugouMutateJob?.cancel()
+            kugouPickerJob?.cancel()
+            kugouSimilarJob?.cancel()
+            kugouFavoriteListId = null
+            kugouFavoriteFileIds = emptyMap()
+        }
+        // 订阅状态按账号从本地缓存恢复，切号后立即得到该账号的正确状态
+        next = next.copy(collectedIds = app.kugouCollectedStore.collected(session.userid))
+        _kugou.value = next
+        applyKugouFavoritesToOnlineTracks()
+    }
+
+    fun selectKugouTab(tab: KugouTab) {
+        if (_kugou.value.tab == tab) return
+        _kugou.value = _kugou.value.copy(tab = tab, message = null)
+    }
+
+    fun loadKugouDaily(force: Boolean = false) {
+        val current = _kugou.value
+        if (!current.loggedIn || current.loginExpired) return
+        if (!force && (current.dailyLoading || current.daily.isNotEmpty())) return
+        _kugou.value = current.copy(dailyLoading = true, message = null)
+        kugouDailyJob?.cancel()
+        kugouDailyJob = viewModelScope.launch {
+            try {
+                val songs = app.kugou.dailyRecommend()
+                _kugou.value = _kugou.value.copy(
+                    daily = songs,
+                    dailyLoading = false,
+                    message = if (songs.isEmpty()) "每日推荐暂时没有歌曲" else _kugou.value.message,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(dailyLoading = false, message = error.message ?: "读取每日推荐失败")
+            }
+        }
+    }
+
+    fun loadKugouRanks(force: Boolean = false) {
+        val current = _kugou.value
+        if (!force && (current.ranksLoading || current.ranks.isNotEmpty())) return
+        _kugou.value = current.copy(ranksLoading = true)
+        kugouRanksJob?.cancel()
+        kugouRanksJob = viewModelScope.launch {
+            try {
+                val ranks = app.kugou.rankList()
+                _kugou.value = _kugou.value.copy(
+                    ranks = ranks,
+                    ranksLoading = false,
+                    message = if (ranks.isEmpty()) "暂时没有获取到排行榜" else _kugou.value.message,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(ranksLoading = false, message = error.message ?: "读取排行榜失败")
+            }
+        }
+    }
+
+    /** 歌单分类（广场筛选栏），匿名可用，加载一次即可。 */
+    fun loadKugouCategories(force: Boolean = false) {
+        val current = _kugou.value
+        if (!force && current.categories.isNotEmpty()) return
+        _kugou.value = current.copy(discoverLoading = true)
+        kugouCategoriesJob?.cancel()
+        kugouCategoriesJob = viewModelScope.launch {
+            try {
+                val tags = app.kugou.playlistTags()
+                _kugou.value = _kugou.value.copy(categories = tags, discoverLoading = false)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(discoverLoading = false)
+            }
+        }
+    }
+
+    /** 歌单广场（并入推荐 tab）：category 为空取全部；append=true 触底翻页。 */
+    fun loadKugouDiscover(category: String? = null, append: Boolean = false, force: Boolean = false) {
+        val current = _kugou.value
+        val target = category ?: current.discoverCategory
+        // 列表为空时即使 append=true（UI 触底首次触发）也按第一页加载，避免跳过首页
+        val effectiveAppend = append && current.discoverPlaylists.isNotEmpty()
+        if (effectiveAppend && (current.discoverLoading || current.discoverEnd)) return
+        if (!effectiveAppend && !force && current.discoverLoaded && target == current.discoverCategory) return
+        val page = if (effectiveAppend) current.discoverPage + 1 else 1
+        _kugou.value = current.copy(
+            discoverCategory = target,
+            discoverLoading = true,
+            discoverPlaylists = if (effectiveAppend) current.discoverPlaylists else emptyList(),
+            discoverPage = page,
+            discoverLoaded = current.discoverLoaded,
+            message = null,
+        )
+        kugouDiscoverJob?.cancel()
+        kugouDiscoverJob = viewModelScope.launch {
+            try {
+                val result = app.kugou.playlistSquare(target.ifBlank { null }, page)
+                val now = _kugou.value
+                val merged = if (effectiveAppend) {
+                    (now.discoverPlaylists + result.items).distinctBy {
+                        com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it)
+                    }
+                } else result.items
+                _kugou.value = now.copy(
+                    discoverPlaylists = merged,
+                    discoverEnd = result.items.isEmpty() || !result.hasNext,
+                    discoverLoading = false,
+                    discoverLoaded = true,
+                    message = if (!effectiveAppend && merged.isEmpty()) "暂时没有获取到歌单" else now.message,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(
+                    discoverLoading = false,
+                    discoverPage = if (effectiveAppend) (_kugou.value.discoverPage - 1).coerceAtLeast(1) else 1,
+                    message = error.message ?: "读取歌单广场失败",
+                )
+            }
+        }
+    }
+
+    fun selectKugouDiscoverCategory(category: String) {
+        if (_kugou.value.discoverCategory == category && _kugou.value.discoverLoaded) return
+        loadKugouDiscover(category = category, force = true)
+    }
+
+    /** 搜索 tab：歌单结果（与歌曲搜索并行，互不取消）。 */
+    private fun searchKugouPlaylistsInternal(query: String) {
+        kugouPlaylistSearchJob?.cancel()
+        if (query.isBlank()) {
+            _kugou.value = _kugou.value.copy(playlistResults = emptyList(), playlistSearching = false)
+            return
+        }
+        _kugou.value = _kugou.value.copy(playlistSearching = true)
+        kugouPlaylistSearchJob = viewModelScope.launch {
+            try {
+                val lists = app.kugou.searchPlaylists(query)
+                _kugou.value = _kugou.value.copy(playlistResults = lists, playlistSearching = false)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(playlistResults = emptyList(), playlistSearching = false)
+            }
+        }
+    }
+
+    /** 订阅 / 取消订阅歌单（乐观更新 + 失败回滚，本地缓存即时写）。 */
+    fun toggleKugouCollect(playlist: com.olbyine.music.data.KugouPlaylistBrief) {
+        if (!_kugou.value.loggedIn || _kugou.value.loginExpired) {
+            _kugou.value = _kugou.value.copy(message = "请先登录酷狗音乐")
+            return
+        }
+        val key = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+        val wasCollected = _kugou.value.collectedIds.contains(key)
+        val userid = _kugou.value.userid
+        // 即时乐观更新 + 本地缓存
+        app.kugouCollectedStore.set(userid, key, !wasCollected)
+        _kugou.value = _kugou.value.copy(
+            collectedIds = app.kugouCollectedStore.collected(userid),
+            collection = _kugou.value.collection?.let { current ->
+                if (current.collectKey == key) current.copy(collected = !wasCollected) else current
+            },
+            message = null,
+        )
+        kugouCollectJob?.cancel()
+        kugouCollectJob = viewModelScope.launch {
+            try {
+                if (!wasCollected) {
+                    app.kugou.subscribePlaylist(playlist)
+                    // 订阅成功后把已加载的歌曲搬进新收藏歌单（失败静默，不阻塞收藏成功）
+                    val newListId = app.kugou.userPlaylists(page = 1, pageSize = 50)
+                        .firstOrNull { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) == key }?.listId
+                    val songs = _kugou.value.collection?.songs?.takeIf { it.isNotEmpty() }
+                    if (newListId != null && songs != null) app.kugou.addTracksToSubscribed(newListId, songs)
+                } else {
+                    val listId = _kugou.value.collection?.listId?.takeIf(String::isNotBlank)
+                        ?: playlist.listId.takeIf(String::isNotBlank)
+                        ?: throw java.io.IOException("找不到要取消收藏的歌单")
+                    app.kugou.unsubscribePlaylist(listId)
+                }
+                // 服务端确认后刷新我的歌单，校正本地缓存
+                val freshPage = runCatching { app.kugou.userPlaylistsPage(page = 1, pageSize = 50) }.getOrNull()
+                val fresh = freshPage?.playlists.orEmpty()
+                if (fresh.isNotEmpty()) {
+                    app.kugouCollectedStore.replaceAll(userid, fresh.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) })
+                    _kugou.value = _kugou.value.copy(
+                        collectedIds = app.kugouCollectedStore.collected(userid),
+                        myPlaylists = fresh,
+                        totalVer = freshPage?.totalVer?.takeIf { it > 0L } ?: _kugou.value.totalVer,
+                    )
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                // 回滚乐观更新
+                app.kugouCollectedStore.set(userid, key, wasCollected)
+                _kugou.value = _kugou.value.copy(
+                    collectedIds = app.kugouCollectedStore.collected(userid),
+                    collection = _kugou.value.collection?.let { current ->
+                        if (current.collectKey == key) current.copy(collected = wasCollected) else current
+                    },
+                    message = error.message ?: if (wasCollected) "取消收藏失败" else "收藏歌单失败",
+                )
+            }
+        }
+    }
+
+    /** 详情页「收藏歌单」按钮：从当前 collection 还原 brief 后走统一订阅逻辑。 */
+    fun toggleKugouCollectCurrent() {
+        val collection = _kugou.value.collection ?: return
+        val brief = com.olbyine.music.data.KugouPlaylistBrief(
+            id = collection.collectKey.orEmpty(),
+            name = collection.title,
+            coverUrl = collection.coverUrl,
+            songCount = _kugou.value.collection?.songs?.size ?: 0,
+            globalCollectionId = collection.collectKey,
+            listId = collection.listId.orEmpty(),
+            creator = collection.creator,
+            playCount = collection.playCount,
+            listCreateGid = collection.collectKey,
+        )
+        toggleKugouCollect(brief)
+    }
+
+    fun loadKugouMine(force: Boolean = false) {
+        val current = _kugou.value
+        if (!current.loggedIn || current.loginExpired) return
+        loadKugouFavorites(force)
+        if (!force && (current.mineLoading || current.mineLoaded)) return
+        _kugou.value = current.copy(mineLoading = true, message = null)
+        kugouMineJob?.cancel()
+        kugouMineJob = viewModelScope.launch {
+            try {
+                val page = app.kugou.userPlaylistsPage(page = 1, pageSize = 50)
+                val playlists = page.playlists
+                // 用服务端真实列表校正订阅缓存（本地乐观态在 2 分钟 apicache 窗口内更及时，
+                // 这里只补充服务端已确认的项，不删除本地刚收藏但服务端尚未同步的项）
+                val userid = _kugou.value.userid
+                val serverKeys = playlists.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
+                val merged = app.kugouCollectedStore.collected(userid) + serverKeys
+                _kugou.value = _kugou.value.copy(
+                    myPlaylists = playlists,
+                    mineLoading = false,
+                    mineLoaded = true,
+                    totalVer = if (page.totalVer > 0L) page.totalVer else _kugou.value.totalVer,
+                    collectedIds = merged,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(mineLoading = false, mineLoaded = true, message = error.message ?: "读取我的歌单失败")
+            }
+        }
+    }
+
+    fun refreshKugouProfile() {
+        if (!_kugou.value.loggedIn) return
+        viewModelScope.launch {
+            runCatching { app.kugou.userDetail() }
+            val session = app.kugouAuth.state.value
+            syncKugouAuth(session)
+            if (session.expired) {
+                _kugou.value = _kugou.value.copy(message = "酷狗登录已过期，请重新登录")
+            }
+        }
+    }
+
+    fun openKugouPlaylist(playlist: com.olbyine.music.data.KugouPlaylistBrief) {
+        val key = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+        val canManage = playlist.type == 0 && !playlist.isFavorites && playlist.listId.isNotBlank()
+        _kugou.value = _kugou.value.copy(
+            collection = KugouCollection(
+                title = playlist.name,
+                subtitle = if (playlist.songCount > 0) "${playlist.songCount} 首" else null,
+                coverUrl = playlist.coverUrl,
+                loading = true,
+                fromMine = true,
+                isFavorites = playlist.isFavorites,
+                creator = playlist.creator,
+                playCount = playlist.playCount,
+                collected = _kugou.value.collectedIds.contains(key),
+                collectKey = key,
+                listId = playlist.listId.ifBlank { null },
+                isOwn = canManage,
+                listVer = playlist.listVer,
+                commentId = playlist.listCreateGid?.takeIf(String::isNotBlank)
+                    ?: playlist.globalCollectionId?.takeIf(String::isNotBlank)
+                    ?: playlist.id.takeIf(String::isNotBlank),
+                totalCount = playlist.songCount,
+                intro = playlist.description,
+            ),
+            similar = null,
+            message = null,
+        )
+        kugouSimilarJob?.cancel()
+        kugouCollectionJob?.cancel()
+        kugouCollectionJob = viewModelScope.launch {
+            try {
+                val songs = app.kugou.playlistSongs(playlist)
+                val current = _kugou.value.collection ?: return@launch
+                // 封面兜底：歌单自身封面缺失时用第一首歌的封面（与网易云 NeteasePlaylistPage 同口径）
+                val cover = current.coverUrl ?: songs.firstOrNull()?.coverUrl
+                _kugou.value = _kugou.value.copy(
+                    collection = current.copy(
+                        songs = songs,
+                        loading = false,
+                        subtitle = "${songs.size} 首",
+                        coverUrl = cover,
+                    ),
+                    message = if (songs.isEmpty()) "这个歌单里没有可播放的歌曲" else null,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val current = _kugou.value.collection ?: return@launch
+                _kugou.value = _kugou.value.copy(
+                    collection = current.copy(loading = false),
+                    message = error.message ?: "读取歌单失败",
+                )
+            }
+        }
+    }
+
+    fun openKugouRank(rank: com.olbyine.music.data.KugouRank) {
+        _kugou.value = _kugou.value.copy(
+            collection = KugouCollection(
+                title = rank.name,
+                subtitle = if (rank.songCount > 0) "${rank.songCount} 首" else null,
+                coverUrl = rank.coverUrl,
+                loading = true,
+            ),
+            similar = null,
+            message = null,
+        )
+        kugouSimilarJob?.cancel()
+        kugouCollectionJob?.cancel()
+        kugouCollectionJob = viewModelScope.launch {
+            try {
+                val songs = app.kugou.rankSongs(rank.id)
+                val current = _kugou.value.collection ?: return@launch
+                val cover = current.coverUrl ?: songs.firstOrNull()?.coverUrl
+                _kugou.value = _kugou.value.copy(
+                    collection = current.copy(songs = songs, loading = false, subtitle = "${songs.size} 首", coverUrl = cover),
+                    message = if (songs.isEmpty()) "这个榜单暂时没有歌曲" else null,
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val current = _kugou.value.collection ?: return@launch
+                _kugou.value = _kugou.value.copy(
+                    collection = current.copy(loading = false),
+                    message = error.message ?: "读取榜单失败",
+                )
+            }
+        }
+    }
+
+    fun closeKugouCollection() {
+        kugouCollectionJob?.cancel()
+        kugouSimilarJob?.cancel()
+        _kugou.value = _kugou.value.copy(collection = null, similar = null)
+    }
+
+    // ==================== 酷狗歌单「相似歌单」 ====================
+
+    /**
+     * 打开当前歌单详情的「相似歌单」弹层并加载 `/playlist/similar`。
+     * 歌单 id 与歌单评论同口径（gid：`listCreateGid` → `globalCollectionId` → `id`）。
+     */
+    fun openKugouSimilarPlaylists() {
+        val collection = _kugou.value.collection ?: return
+        if (collection.isFavorites) {
+            _kugou.value = _kugou.value.copy(message = "我喜欢歌单暂时没有相似推荐")
+            return
+        }
+        val gid = collection.commentId?.takeIf(String::isNotBlank)
+        if (gid == null) {
+            _kugou.value = _kugou.value.copy(message = "这个歌单暂时没有相似推荐")
+            return
+        }
+        val existing = _kugou.value.similar
+        if (existing != null && existing.sourceId == gid && existing.loaded && existing.error == null) return
+        _kugou.value = _kugou.value.copy(
+            similar = KugouSimilarState(sourceId = gid, sourceTitle = collection.title, loading = true),
+            message = null,
+        )
+        loadKugouSimilar(gid)
+    }
+
+    /** 相似歌单弹层加载失败后的重试。 */
+    fun reloadKugouSimilarPlaylists() {
+        val current = _kugou.value.similar ?: return
+        if (current.loading) return
+        _kugou.value = _kugou.value.copy(
+            similar = current.copy(loading = true, loaded = false, error = null),
+        )
+        loadKugouSimilar(current.sourceId)
+    }
+
+    fun closeKugouSimilarPlaylists() {
+        kugouSimilarJob?.cancel()
+        _kugou.value = _kugou.value.copy(similar = null)
+    }
+
+    private fun loadKugouSimilar(gid: String) {
+        kugouSimilarJob?.cancel()
+        kugouSimilarJob = viewModelScope.launch {
+            try {
+                val lists = app.kugou.similarPlaylists(gid)
+                val now = _kugou.value.similar
+                if (now == null || now.sourceId != gid) return@launch
+                _kugou.value = _kugou.value.copy(
+                    similar = now.copy(items = lists, loading = false, loaded = true, error = null),
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val now = _kugou.value.similar
+                if (now == null || now.sourceId != gid) return@launch
+                _kugou.value = _kugou.value.copy(
+                    similar = now.copy(loading = false, loaded = true, error = error.message ?: "相似歌单加载失败"),
+                )
+            }
+        }
+    }
+
+    // ==================== 酷狗歌单管理 / 歌单内歌曲管理 ====================
+
+    private fun requireKugouLogin(): Boolean {
+        val state = _kugou.value
+        if (!state.loggedIn || state.loginExpired) {
+            _kugou.value = state.copy(message = "请先登录酷狗音乐")
+            return false
+        }
+        return true
+    }
+
+    /** 重新拉取「我的歌单」并用服务端结果校正本地状态（含 list `total_ver` 乐观锁）。 */
+    private suspend fun refreshKugouPlaylists(): List<com.olbyine.music.data.KugouPlaylistBrief> {
+        val page = app.kugou.userPlaylistsPage(page = 1, pageSize = 50)
+        val now = _kugou.value
+        val userid = now.userid
+        val serverKeys = page.playlists.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
+        val merged = app.kugouCollectedStore.collected(userid) + serverKeys
+        _kugou.value = now.copy(
+            myPlaylists = page.playlists,
+            mineLoading = false,
+            mineLoaded = true,
+            totalVer = if (page.totalVer > 0L) page.totalVer else now.totalVer,
+            collectedIds = merged,
+        )
+        return page.playlists
+    }
+
+    private suspend fun ensureKugouTotalVer(): Long {
+        if (_kugou.value.totalVer > 0L) return _kugou.value.totalVer
+        refreshKugouPlaylists()
+        return _kugou.value.totalVer
+    }
+
+    /** 歌单写操作统一入口：校验登录、串行取消上一次写任务、成功/失败都回写提示。 */
+    private fun launchKugouMutate(successMessage: String, block: suspend () -> Unit) {
+        if (!requireKugouLogin()) return
+        kugouMutateJob?.cancel()
+        kugouMutateJob = viewModelScope.launch {
+            try {
+                block()
+                _kugou.value = _kugou.value.copy(message = successMessage)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(message = error.message ?: "操作失败，请稍后重试")
+            }
+        }
+    }
+
+    /** 新建自建歌单（`/playlist/add` type=0），成功后刷新我的歌单。 */
+    fun createKugouPlaylist(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            _kugou.value = _kugou.value.copy(message = "请输入歌单名称")
+            return
+        }
+        launchKugouMutate("已创建歌单「$trimmed」") {
+            app.kugou.createPlaylist(trimmed)
+            runCatching { refreshKugouPlaylists() }
+        }
+    }
+
+    /** 修改自建歌单的名称 / 简介（`/playlist/update`，带列表级 total_ver 乐观锁）。 */
+    fun updateKugouPlaylistInfo(listId: String, name: String, intro: String) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) {
+            _kugou.value = _kugou.value.copy(message = "请输入歌单名称")
+            return
+        }
+        launchKugouMutate("歌单信息已保存") {
+            val existing = _kugou.value.myPlaylists.firstOrNull { it.listId == listId }
+            val totalVer = ensureKugouTotalVer()
+            val newVer = app.kugou.updatePlaylist(
+                listId = listId,
+                totalVer = totalVer,
+                name = trimmed,
+                intro = intro.trim(),
+                sort = existing?.sortId ?: 0,
+                type = 0,
+                isPrivate = existing?.isPri,
+            )
+            if (newVer != null) _kugou.value = _kugou.value.copy(totalVer = newVer)
+            val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+            val ver = fresh?.firstOrNull { it.listId == listId }?.listVer
+            val introText = intro.trim().takeIf(String::isNotBlank)
+            _kugou.value = _kugou.value.copy(
+                collection = _kugou.value.collection?.let { c ->
+                    if (c.listId == listId) {
+                        c.copy(title = trimmed, intro = introText, listVer = ver ?: c.listVer)
+                    } else {
+                        c
+                    }
+                },
+            )
+        }
+    }
+
+    /** 删除自建歌单（`/playlist/del` type=1），若正在看该歌单则同时关闭详情。 */
+    fun deleteKugouPlaylist(listId: String) {
+        launchKugouMutate("歌单已删除") {
+            app.kugou.deletePlaylist(listId, type = 1)
+            val cur = _kugou.value
+            _kugou.value = cur.copy(
+                myPlaylists = cur.myPlaylists.filterNot { it.listId == listId },
+                collection = cur.collection?.takeIf { it.listId != listId },
+            )
+            runCatching { refreshKugouPlaylists() }
+        }
+    }
+
+    /** 「我的歌单」自建分组排序（`/playlist/sort`，data 形如 `listid|0|sort,...`）。 */
+    fun reorderKugouPlaylists(ordered: List<com.olbyine.music.data.KugouPlaylistBrief>) {
+        val data = com.olbyine.music.data.buildKugouPlaylistSortData(ordered, 0)
+        if (data.isBlank()) return
+        launchKugouMutate("歌单顺序已保存") {
+            val totalVer = ensureKugouTotalVer()
+            val newVer = app.kugou.sortPlaylists(data, totalVer)
+            if (newVer != null) _kugou.value = _kugou.value.copy(totalVer = newVer)
+            runCatching { refreshKugouPlaylists() }
+        }
+    }
+
+    /** 打开当前自建歌单的「添加歌曲」选择器。 */
+    fun openKugouSongPicker() {
+        if (!requireKugouLogin()) return
+        val collection = _kugou.value.collection ?: return
+        val listId = collection.listId?.takeIf(String::isNotBlank)
+        if (!collection.isOwn || listId == null) {
+            _kugou.value = _kugou.value.copy(message = "只有自建歌单可以添加歌曲")
+            return
+        }
+        _kugou.value = _kugou.value.copy(songPicker = KugouSongPickerState(playlistId = listId, playlistName = collection.title))
+    }
+
+    fun closeKugouSongPicker() {
+        kugouPickerJob?.cancel()
+        _kugou.value = _kugou.value.copy(songPicker = null)
+    }
+
+    fun setKugouSongPickerQuery(value: String) {
+        val picker = _kugou.value.songPicker ?: return
+        _kugou.value = _kugou.value.copy(
+            songPicker = picker.copy(
+                query = value,
+                message = null,
+                results = if (value.isBlank()) emptyList() else picker.results,
+                searching = value.isNotBlank() && picker.searching,
+            ),
+        )
+        kugouPickerJob?.cancel()
+        if (value.isBlank()) return
+        kugouPickerJob = viewModelScope.launch {
+            delay(250)
+            val now = _kugou.value.songPicker ?: return@launch
+            if (now.query != value) return@launch
+            _kugou.value = _kugou.value.copy(songPicker = now.copy(searching = true, message = null))
+            try {
+                val results = app.kugou.search(value)
+                val cur = _kugou.value.songPicker ?: return@launch
+                if (cur.query != value) return@launch
+                _kugou.value = _kugou.value.copy(
+                    songPicker = cur.copy(
+                        results = results,
+                        searching = false,
+                        message = if (results.isEmpty()) "没有找到相关歌曲" else null,
+                    ),
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val cur = _kugou.value.songPicker ?: return@launch
+                _kugou.value = _kugou.value.copy(songPicker = cur.copy(searching = false, message = error.message ?: "搜索失败"))
+            }
+        }
+    }
+
+    /** 选择器里点一首歌：`/playlist/tracks/add` 加入当前自建歌单，并同步详情列表。 */
+    fun addKugouSongFromPicker(song: com.olbyine.music.data.KugouSong) {
+        val picker = _kugou.value.songPicker ?: return
+        if (picker.adding) return
+        val hash = song.hash.lowercase()
+        if (hash in picker.addedHashes) return
+        _kugou.value = _kugou.value.copy(songPicker = picker.copy(adding = true, message = null))
+        viewModelScope.launch {
+            try {
+                app.kugou.addSongsToPlaylist(picker.playlistId, listOf(song))
+                val cur = _kugou.value
+                val p = cur.songPicker
+                if (p != null && p.playlistId == picker.playlistId) {
+                    _kugou.value = cur.copy(
+                        songPicker = p.copy(adding = false, addedHashes = p.addedHashes + hash, message = "已添加「${song.title}」"),
+                    )
+                }
+                val collection = _kugou.value.collection
+                if (collection != null && collection.listId == picker.playlistId) {
+                    val already = collection.songs.any { it.hash.equals(song.hash, ignoreCase = true) }
+                    val songs = if (already) collection.songs else collection.songs + song
+                    _kugou.value = _kugou.value.copy(
+                        collection = collection.copy(
+                            songs = songs,
+                            subtitle = "${songs.size} 首",
+                            totalCount = if (already) collection.totalCount else collection.totalCount + 1,
+                        ),
+                        // 清掉「这个歌单里没有可播放的歌曲」之类的旧提示
+                        message = null,
+                    )
+                }
+                // 加歌会改变该歌单 list_ver，刷新后回写，避免随后保存歌曲顺序被旧版本拒绝
+                val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+                val ver = fresh?.firstOrNull { it.listId == picker.playlistId }?.listVer
+                if (ver != null) {
+                    _kugou.value = _kugou.value.copy(
+                        collection = _kugou.value.collection?.let { c -> if (c.listId == picker.playlistId) c.copy(listVer = ver) else c },
+                    )
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val cur = _kugou.value
+                _kugou.value = cur.copy(songPicker = cur.songPicker?.copy(adding = false, message = error.message ?: "添加歌曲失败"))
+            }
+        }
+    }
+
+    /** 从当前自建歌单移除歌曲（多选）：`fileids` 为歌单记录 fileid（缺失时传 hash 兜底）。 */
+    fun removeKugouSongsFromCollection(fileIds: List<String>) {
+        val collection = _kugou.value.collection ?: return
+        val listId = collection.listId?.takeIf(String::isNotBlank) ?: return
+        val ids = fileIds.map { it.trim() }.filter { it.isNotBlank() }
+        if (ids.isEmpty()) return
+        launchKugouMutate("已移除 ${ids.size} 首歌曲") {
+            app.kugou.removeSongsFromPlaylist(listId, ids)
+            val idSet = ids.toSet()
+            val cur = _kugou.value
+            val target = cur.collection
+            if (target != null && target.listId == listId) {
+                val songs = target.songs.filter { (it.fileId?.takeIf(String::isNotBlank) ?: it.hash) !in idSet }
+                val removed = target.songs.size - songs.size
+                _kugou.value = cur.copy(
+                    collection = target.copy(
+                        songs = songs,
+                        subtitle = "${songs.size} 首",
+                        totalCount = (target.totalCount - removed).coerceAtLeast(songs.size),
+                    ),
+                )
+            }
+            val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+            val ver = fresh?.firstOrNull { it.listId == listId }?.listVer
+            if (ver != null) {
+                _kugou.value = _kugou.value.copy(
+                    collection = _kugou.value.collection?.let { c -> if (c.listId == listId) c.copy(listVer = ver) else c },
+                )
+            }
+        }
+    }
+
+    /** 把当前排序后的歌曲顺序保存到云端（`/playlist/tracks/sort`，要求整个歌单已完整加载）。 */
+    fun saveKugouTrackOrder(ordered: List<com.olbyine.music.data.KugouSong>) {
+        val collection = _kugou.value.collection ?: return
+        val listId = collection.listId?.takeIf(String::isNotBlank) ?: return
+        if (!collection.isOwn) {
+            _kugou.value = _kugou.value.copy(message = "只有自建歌单可以调整歌曲顺序")
+            return
+        }
+        if (collection.totalCount > 0 && collection.songs.size < collection.totalCount) {
+            _kugou.value = _kugou.value.copy(message = "歌单歌曲较多，暂不支持整体调整顺序")
+            return
+        }
+        if (ordered.size != collection.songs.size) {
+            _kugou.value = _kugou.value.copy(message = "请先清除搜索或筛选，再保存排序")
+            return
+        }
+        val data = com.olbyine.music.data.buildKugouPlaylistTrackSortData(ordered)
+        if (data == null) {
+            _kugou.value = _kugou.value.copy(message = "歌曲缺少排序标识，请刷新歌单后重试")
+            return
+        }
+        launchKugouMutate("歌单顺序已保存") {
+            app.kugou.sortPlaylistTracks(listId, collection.listVer, data)
+            val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+            val ver = fresh?.firstOrNull { it.listId == listId }?.listVer
+            _kugou.value = _kugou.value.copy(
+                collection = _kugou.value.collection?.let { c ->
+                    if (c.listId == listId) c.copy(songs = ordered, listVer = ver ?: c.listVer) else c
+                },
+            )
+        }
+    }
+
+    fun startKugouLogin() {
+        kugouPhoneLoginJob?.cancel()
+        kugouCaptchaJob?.cancel()
+        kugouCountdownJob?.cancel()
+        pendingKugouPhone = null
+        _kugou.value = _kugou.value.copy(
+            loginDialog = true,
+            loginMode = KugouLoginMode.QR,
+            phoneSending = false,
+            phoneLoggingIn = false,
+            phoneCountdown = 0,
+            phoneError = null,
+            phoneInfo = null,
+            phoneAccounts = emptyList(),
+        )
+        refreshKugouQr()
+    }
+
+    /** 重新生成扫码登录二维码（同时把对话框切回扫码模式）。 */
+    fun refreshKugouQr() {
+        kugouLoginJob?.cancel()
+        _kugou.value = _kugou.value.copy(
+            loginMode = KugouLoginMode.QR,
+            qrLoading = true,
+            qrError = null,
+            qrStatus = null,
+            qrKey = null,
+            qrUrl = null,
+            qrBase64 = null,
+        )
+        kugouLoginJob = viewModelScope.launch {
+            try {
+                val key = app.kugou.qrKey()
+                if (key.isNullOrBlank()) {
+                    _kugou.value = _kugou.value.copy(qrLoading = false, qrError = "生成登录二维码失败，请重试")
+                    return@launch
+                }
+                _kugou.value = _kugou.value.copy(qrKey = key)
+                val qr = app.kugou.qrCreate(key)
+                if (qr == null || (qr.url.isNullOrBlank() && qr.base64.isNullOrBlank())) {
+                    _kugou.value = _kugou.value.copy(qrLoading = false, qrError = "生成登录二维码失败，请重试")
+                    return@launch
+                }
+                _kugou.value = _kugou.value.copy(
+                    qrUrl = qr.url,
+                    qrBase64 = qr.base64,
+                    qrLoading = false,
+                    qrStatus = com.olbyine.music.data.KugouQrCheck.STATUS_WAITING,
+                )
+                pollKugouLogin(key)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(qrLoading = false, qrError = error.message ?: "生成登录二维码失败")
+            }
+        }
+    }
+
+    /** 切换登录方式：扫码 ↔ 手机号验证码。 */
+    fun selectKugouLoginMode(mode: KugouLoginMode) {
+        if (_kugou.value.loginMode == mode) return
+        if (mode == KugouLoginMode.PHONE) {
+            kugouLoginJob?.cancel()
+            kugouLoginJob = null
+            _kugou.value = _kugou.value.copy(
+                loginMode = mode,
+                qrLoading = false,
+                qrError = null,
+                qrStatus = null,
+                qrKey = null,
+                qrUrl = null,
+                qrBase64 = null,
+                phoneError = null,
+                phoneInfo = null,
+                phoneAccounts = emptyList(),
+            )
+        } else {
+            kugouCaptchaJob?.cancel()
+            kugouCaptchaJob = null
+            kugouPhoneLoginJob?.cancel()
+            kugouPhoneLoginJob = null
+            kugouCountdownJob?.cancel()
+            kugouCountdownJob = null
+            pendingKugouPhone = null
+            _kugou.value = _kugou.value.copy(
+                loginMode = mode,
+                phoneSending = false,
+                phoneLoggingIn = false,
+                phoneCountdown = 0,
+                phoneError = null,
+                phoneInfo = null,
+                phoneAccounts = emptyList(),
+            )
+            refreshKugouQr()
+        }
+    }
+
+    /** 发送手机验证码（`/captcha/sent`），成功后开始 60s 倒计时。 */
+    fun sendKugouCaptcha(mobile: String) {
+        val current = _kugou.value
+        if (current.phoneSending || current.phoneLoggingIn || current.phoneCountdown > 0) return
+        if (mobile.length != 11 || mobile.any { !it.isDigit() }) {
+            _kugou.value = current.copy(phoneError = "请输入 11 位手机号", phoneInfo = null)
+            return
+        }
+        _kugou.value = current.copy(phoneSending = true, phoneError = null, phoneInfo = null)
+        kugouCaptchaJob?.cancel()
+        kugouCaptchaJob = viewModelScope.launch {
+            try {
+                app.kugou.sendCaptcha(mobile)
+                _kugou.value = _kugou.value.copy(phoneSending = false, phoneInfo = "验证码已发送", phoneCountdown = 60)
+                kugouCountdownJob?.cancel()
+                kugouCountdownJob = viewModelScope.launch {
+                    while (_kugou.value.phoneCountdown > 0) {
+                        delay(1_000L)
+                        _kugou.value = _kugou.value.copy(phoneCountdown = (_kugou.value.phoneCountdown - 1).coerceAtLeast(0))
+                    }
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(phoneSending = false, phoneError = error.message ?: "发送验证码失败")
+            }
+        }
+    }
+
+    /** 手机号 + 验证码登录；一个手机号绑定多个账号时进入账号选择。 */
+    fun loginKugouByPhone(mobile: String, code: String) {
+        val current = _kugou.value
+        if (current.phoneLoggingIn) return
+        if (mobile.length != 11 || mobile.any { !it.isDigit() }) {
+            _kugou.value = current.copy(phoneError = "请输入 11 位手机号", phoneInfo = null)
+            return
+        }
+        if (code.isBlank()) {
+            _kugou.value = current.copy(phoneError = "请输入验证码", phoneInfo = null)
+            return
+        }
+        submitKugouPhoneLogin(mobile, code, null)
+    }
+
+    /** 多账号候选选择：携带选中账号的 userid 二次登录。 */
+    fun chooseKugouPhoneAccount(account: com.olbyine.music.data.KugouLoginAccount) {
+        val pending = pendingKugouPhone ?: return
+        submitKugouPhoneLogin(pending.first, pending.second, account.userid)
+    }
+
+    private fun submitKugouPhoneLogin(mobile: String, code: String, userid: String?) {
+        if (_kugou.value.phoneLoggingIn) return
+        _kugou.value = _kugou.value.copy(phoneLoggingIn = true, phoneError = null, phoneInfo = null)
+        kugouPhoneLoginJob?.cancel()
+        kugouPhoneLoginJob = viewModelScope.launch {
+            try {
+                val result = app.kugou.loginByPhone(mobile, code, userid)
+                when (result.outcome) {
+                    com.olbyine.music.data.KugouPhoneLoginResult.Outcome.SUCCESS -> {
+                        completeKugouLogin(result.token.orEmpty(), result.userid.orEmpty(), result.vipToken)
+                    }
+                    com.olbyine.music.data.KugouPhoneLoginResult.Outcome.NEED_CHOOSE -> {
+                        pendingKugouPhone = mobile to code
+                        _kugou.value = _kugou.value.copy(
+                            phoneLoggingIn = false,
+                            phoneAccounts = result.accounts,
+                            phoneInfo = "该手机号绑定了多个酷狗账号，请选择要登录的账号",
+                        )
+                    }
+                    com.olbyine.music.data.KugouPhoneLoginResult.Outcome.FAILED -> {
+                        pendingKugouPhone = null
+                        _kugou.value = _kugou.value.copy(
+                            phoneLoggingIn = false,
+                            phoneAccounts = emptyList(),
+                            phoneError = result.errorMessage ?: "登录失败",
+                        )
+                    }
+                }
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(phoneLoggingIn = false, phoneError = error.message ?: "登录失败")
+            }
+        }
+    }
+
+    /** 扫码 / 手机号登录成功后的统一收尾：保存凭据、关对话框、拉资料、刷歌单与每日推荐。 */
+    private suspend fun completeKugouLogin(token: String, userid: String, vipToken: String?) {
+        app.kugouAuth.login(token, userid, vipToken)
+        syncKugouAuth(app.kugouAuth.state.value)
+        kugouCountdownJob?.cancel()
+        kugouCountdownJob = null
+        pendingKugouPhone = null
+        _kugou.value = _kugou.value.copy(
+            loginDialog = false,
+            loginMode = KugouLoginMode.QR,
+            qrLoading = false,
+            qrError = null,
+            qrStatus = null,
+            qrKey = null,
+            qrUrl = null,
+            qrBase64 = null,
+            phoneSending = false,
+            phoneLoggingIn = false,
+            phoneCountdown = 0,
+            phoneError = null,
+            phoneInfo = null,
+            phoneAccounts = emptyList(),
+        )
+        runCatching { app.kugou.userDetail() }
+        syncKugouAuth(app.kugouAuth.state.value)
+        // 换账号 / 重新登录：上一账号的收藏缓存作废，重新拉「我喜欢」
+        kugouFavoriteListId = null
+        kugouFavoriteFileIds = emptyMap()
+        _kugou.value = _kugou.value.copy(message = "已登录酷狗音乐", favoritesLoaded = false, favoritesLoading = false)
+        loadKugouMine(force = true)
+        loadKugouDaily(force = true)
+    }
+
+    /**
+     * 收藏 / 取消收藏一首酷狗歌曲（「我喜欢」歌单）。会先乐观更新红心状态（播放页、列表、歌单详情同步），
+     * 请求失败时回滚并提示。
+     */
+    fun toggleKugouFavorite(song: com.olbyine.music.data.KugouSong) {
+        val current = _kugou.value
+        val hash = song.hash.lowercase()
+        if (hash.isBlank()) return
+        if (!current.loggedIn || current.loginExpired) {
+            message.value = "请先登录酷狗音乐"
+            return
+        }
+        if (!kugouFavoriteBusy.add(hash)) return
+        if (hash in current.favoriteHashes) {
+            setKugouFavoriteSong(hash, favorite = false)
+            viewModelScope.launch {
+                try {
+                    val listId = ensureKugouFavoriteListId()
+                    val fileId = kugouFavoriteFileIds[hash]?.takeIf(String::isNotBlank)
+                        ?: app.kugou.lookupFavoriteFileId(listId, hash)
+                        ?: hash
+                    app.kugou.removeFavoriteSong(listId, fileId)
+                    kugouFavoriteFileIds = kugouFavoriteFileIds - hash
+                    message.value = "已从酷狗「我喜欢」移除"
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    if (hash !in _kugou.value.favoriteHashes) setKugouFavoriteSong(hash, favorite = true, song = song)
+                    message.value = error.message ?: "取消收藏失败"
+                } finally {
+                    kugouFavoriteBusy.remove(hash)
+                }
+            }
+        } else {
+            setKugouFavoriteSong(hash, favorite = true, song = song)
+            viewModelScope.launch {
+                try {
+                    val listId = ensureKugouFavoriteListId()
+                    app.kugou.addFavoriteSong(listId, song)
+                    message.value = "已收藏到酷狗「我喜欢」"
+                } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
+                    if (hash in _kugou.value.favoriteHashes) setKugouFavoriteSong(hash, favorite = false)
+                    message.value = error.message ?: "收藏失败"
+                } finally {
+                    kugouFavoriteBusy.remove(hash)
+                }
+            }
+        }
+    }
+
+    private fun toggleKugouFavoriteTrack(track: Track) {
+        val hash = track.id.removePrefix("kg:").takeIf(String::isNotBlank)
+            ?: runCatching { android.net.Uri.parse(track.uri).lastPathSegment }.getOrNull()
+            ?: return
+        toggleKugouFavorite(com.olbyine.music.data.KugouSong.fromTrack(track).copy(hash = hash))
+    }
+
+    private suspend fun ensureKugouFavoriteListId(): String {
+        kugouFavoriteListId?.takeIf(String::isNotBlank)?.let { return it }
+        val playlist = app.kugou.favoritePlaylist() ?: throw java.io.IOException("未找到酷狗「我喜欢」歌单")
+        val listId = playlist.listId.ifBlank { "2" }
+        kugouFavoriteListId = listId
+        return listId
+    }
+
+    /** 更新收藏状态并同步到播放页（onlineTracks）、歌单详情与「我喜欢」的歌单计数。 */
+    private fun setKugouFavoriteSong(hash: String, favorite: Boolean, song: com.olbyine.music.data.KugouSong? = null) {
+        val current = _kugou.value
+        val hashes = if (favorite) current.favoriteHashes + hash else current.favoriteHashes - hash
+        if (hashes == current.favoriteHashes) return
+        var collection = current.collection
+        if (collection != null && collection.isFavorites) {
+            val songs = if (favorite) {
+                val item = song ?: collection.songs.firstOrNull { it.hash.equals(hash, ignoreCase = true) }
+                if (item != null && collection.songs.none { it.hash.equals(hash, ignoreCase = true) }) {
+                    listOf(item) + collection.songs
+                } else collection.songs
+            } else {
+                collection.songs.filterNot { it.hash.equals(hash, ignoreCase = true) }
+            }
+            collection = collection.copy(songs = songs, subtitle = "${songs.size} 首")
+        }
+        val playlists = if (current.myPlaylists.isEmpty()) {
+            current.myPlaylists
+        } else {
+            current.myPlaylists.map { playlist ->
+                if (playlist.isFavorites) playlist.copy(songCount = hashes.size) else playlist
+            }
+        }
+        _kugou.value = current.copy(
+            favoriteHashes = hashes,
+            collection = collection,
+            myPlaylists = playlists,
+            favoritesLoaded = true,
+        )
+        applyKugouFavoritesToOnlineTracks()
+    }
+
+    /** 把红心状态刷到在线队列里的 `kg:` 曲目上，播放页与队列的红心会跟着变。 */
+    private fun applyKugouFavoritesToOnlineTracks() {
+        val favorites = _kugou.value.favoriteHashes
+        val current = onlineTracks.value
+        var changed = false
+        val next = current.mapValues { (id, track) ->
+            if (!id.startsWith("kg:")) return@mapValues track
+            val favorite = id.removePrefix("kg:").lowercase() in favorites
+            if (track.favorite != favorite) {
+                changed = true
+                track.copy(favorite = favorite)
+            } else {
+                track
+            }
+        }
+        if (changed) onlineTracks.value = next
+    }
+
+    /** 拉取「我喜欢」歌单的歌曲 hash 与记录 fileid（登录或进入「我的」时调用，结果供红心与删除用）。 */
+    private fun loadKugouFavorites(force: Boolean = false) {
+        val current = _kugou.value
+        if (!current.loggedIn || current.loginExpired) return
+        if (!force && (current.favoritesLoading || current.favoritesLoaded)) return
+        _kugou.value = current.copy(favoritesLoading = true)
+        kugouFavoritesJob?.cancel()
+        kugouFavoritesJob = viewModelScope.launch {
+            try {
+                val playlist = app.kugou.favoritePlaylist()
+                if (playlist == null) {
+                    _kugou.value = _kugou.value.copy(favoritesLoading = false, favoritesLoaded = true)
+                    return@launch
+                }
+                kugouFavoriteListId = playlist.listId.ifBlank { "2" }
+                val songs = app.kugou.favoriteSongs(playlist)
+                kugouFavoriteFileIds = songs.mapNotNull { song ->
+                    song.fileId?.takeIf(String::isNotBlank)?.let { song.hash.lowercase() to it }
+                }.toMap()
+                _kugou.value = _kugou.value.copy(
+                    favoriteHashes = songs.map { it.hash.lowercase() }.toSet(),
+                    favoritesLoading = false,
+                    favoritesLoaded = true,
+                )
+                applyKugouFavoritesToOnlineTracks()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(favoritesLoading = false, favoritesLoaded = true)
+            }
+        }
+    }
+
+    private suspend fun pollKugouLogin(key: String) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + 120_000L
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            delay(2_000L)
+            val check = runCatching { app.kugou.qrCheck(key) }.getOrNull() ?: continue
+            if (check.isLoggedIn) {
+                completeKugouLogin(check.token.orEmpty(), check.userid.orEmpty(), check.vipToken)
+                return
+            }
+            if (check.isScanned) {
+                if (_kugou.value.qrStatus != check.status) _kugou.value = _kugou.value.copy(qrStatus = check.status)
+                continue
+            }
+            if (check.isExpired) {
+                _kugou.value = _kugou.value.copy(qrStatus = 0)
+                return
+            }
+        }
+        _kugou.value = _kugou.value.copy(qrStatus = 0)
+    }
+
+    fun cancelKugouLogin() {
+        kugouLoginJob?.cancel()
+        kugouLoginJob = null
+        kugouCaptchaJob?.cancel()
+        kugouCaptchaJob = null
+        kugouPhoneLoginJob?.cancel()
+        kugouPhoneLoginJob = null
+        kugouCountdownJob?.cancel()
+        kugouCountdownJob = null
+        pendingKugouPhone = null
+        _kugou.value = _kugou.value.copy(
+            loginDialog = false,
+            loginMode = KugouLoginMode.QR,
+            qrLoading = false,
+            qrError = null,
+            qrStatus = null,
+            qrKey = null,
+            qrUrl = null,
+            qrBase64 = null,
+            phoneSending = false,
+            phoneLoggingIn = false,
+            phoneCountdown = 0,
+            phoneError = null,
+            phoneInfo = null,
+            phoneAccounts = emptyList(),
+        )
+    }
+
+    fun logoutKugou() {
+        cancelKugouLogin()
+        viewModelScope.launch {
+            app.kugouAuth.logout()
+            syncKugouAuth(app.kugouAuth.state.value)
+            message.value = "已退出酷狗音乐"
+        }
+    }
+
+    fun restartKugouService() {
+        viewModelScope.launch {
+            message.value = "正在重启酷狗本地服务…"
+            val ok = app.kugouServer.restart()
+            message.value = if (ok) "酷狗本地服务已重启" else "酷狗本地服务启动失败"
+        }
+    }
+
+    fun setKugouQualityWifi(value: String) = settingsRepository.setKugouQualityWifi(value)
+
+    fun setKugouQualityMobile(value: String) = settingsRepository.setKugouQualityMobile(value)
+
+    fun setKugouListenReport(value: Boolean) {
+        settingsRepository.setKugouListenReport(value)
+        if (!value) app.kugouListenReporter.discard()
     }
 
     fun loadKuwoHot() {
@@ -1901,6 +3759,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         else settingsRepository.setKuwoQualityWifi(value)
         if (uiState.value.currentTrack?.id?.startsWith("kw:") == true) playback.reloadCurrent(value)
         message.value = "洛雪音质已切换为" + (com.olbyine.music.data.KuwoClient.QUALITIES.firstOrNull { it.first == value }?.second ?: value)
+    }
+
+    fun switchKugouQuality(value: String) {
+        if (com.olbyine.music.data.NetworkState.onCellular()) settingsRepository.setKugouQualityMobile(value)
+        else settingsRepository.setKugouQualityWifi(value)
+        if (uiState.value.currentTrack?.id?.startsWith("kg:") == true) playback.reloadCurrent(value)
+        message.value = "酷狗音质已切换为" + (com.olbyine.music.data.KugouQuality.labels[value] ?: value)
     }
 
     fun setOutputMode(mode: OutputMode) {
@@ -3205,6 +5070,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (track.id.startsWith("sc:")) {
             track.id.removePrefix("sc:").toLongOrNull()?.let { id -> toggleSoundCloudLike(id) }
+            return
+        }
+        if (track.id.startsWith("kg:")) {
+            toggleKugouFavoriteTrack(track)
             return
         }
         if (track.isOnline) {

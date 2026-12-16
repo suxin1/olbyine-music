@@ -193,6 +193,8 @@ class BackupRepository(private val context: Context) {
         private const val VERSION = 2
         private const val SEPARATOR = "\u0001"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        // 注意：酷狗账号（kugou_account / kugou_account_secure*）刻意不在此白名单中，
+        // 登录 token / vip_token 不会随备份导出；设置项（含酷狗音质）在 native_settings 里正常备份。
         private val STORES = listOf(
             "native_settings",
             "native_playback",
