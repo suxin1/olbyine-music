@@ -245,7 +245,8 @@ internal fun KugouScreen(
                         onDownload = onDownload,
                         onComment = onOpenComments,
                         onToggleCollect = onToggleCollectCurrent.takeIf {
-                            state.loggedIn && !state.loginExpired && page.collectKey != null && !page.isFavorites
+                            state.loggedIn && !state.loginExpired && page.collectKey != null &&
+                                !page.isFavorites && !page.isOwn
                         },
                         onCommentPlaylist = onOpenPlaylistComments.takeIf {
                             state.loggedIn && !state.loginExpired && page.commentId != null
@@ -794,53 +795,74 @@ private fun KugouMineTab(
                 )
             }
         }
-        itemsIndexed(state.myPlaylists, key = { index, playlist -> "$index-${playlist.listId.ifBlank { playlist.id }}" }) { _, playlist ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onOpenPlaylist(playlist) }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UrlImage(
-                    playlist.coverUrl ?: state.myPlaylistCovers[
-                        com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
-                    ],
-                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .sharedKugouCover(
-                            com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist),
-                            RoundedCornerShape(14.dp),
-                        ),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        playlist.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        listOfNotNull(
-                            playlist.songCount.takeIf { it > 0 }?.let { "$it 首" },
-                            "收藏".takeIf { playlist.isCollected },
-                            playlist.description?.takeIf { it.isNotBlank() }?.take(30),
-                        ).joinToString(" · ").ifBlank { "歌单" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    Icons.AutoMirrored.Rounded.ArrowForwardIos,
-                    null,
-                    Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        val ownPlaylists = state.myPlaylists.filter { !it.isCollected }
+        val savedPlaylists = state.myPlaylists.filter { it.isCollected }
+        if (ownPlaylists.isNotEmpty()) {
+            item(key = "mine-own-title") {
+                Overline("创建的歌单（${ownPlaylists.size}）", Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp))
+            }
+            itemsIndexed(ownPlaylists, key = { index, playlist -> "own-$index-${playlist.listId.ifBlank { playlist.id }}" }) { _, playlist ->
+                KugouMinePlaylistRow(playlist, state.myPlaylistCovers, onOpenPlaylist)
             }
         }
+        if (savedPlaylists.isNotEmpty()) {
+            item(key = "mine-saved-title") {
+                Overline("收藏的歌单（${savedPlaylists.size}）", Modifier.padding(start = 8.dp, top = 14.dp, bottom = 2.dp))
+            }
+            itemsIndexed(savedPlaylists, key = { index, playlist -> "saved-$index-${playlist.listId.ifBlank { playlist.id }}" }) { _, playlist ->
+                KugouMinePlaylistRow(playlist, state.myPlaylistCovers, onOpenPlaylist)
+            }
+        }
+    }
+}
+
+@Composable
+private fun KugouMinePlaylistRow(
+    playlist: com.olbyine.music.data.KugouPlaylistBrief,
+    covers: Map<String, String>,
+    onOpenPlaylist: (com.olbyine.music.data.KugouPlaylistBrief) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onOpenPlaylist(playlist) }
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UrlImage(
+            playlist.coverUrl ?: covers[com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)],
+            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .sharedKugouCover(
+                    com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist),
+                    RoundedCornerShape(14.dp),
+                ),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                playlist.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                listOfNotNull(
+                    playlist.songCount.takeIf { it > 0 }?.let { "$it 首" },
+                    playlist.description?.takeIf { it.isNotBlank() }?.take(30),
+                ).joinToString(" · ").ifBlank { "歌单" },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.ArrowForwardIos,
+            null,
+            Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

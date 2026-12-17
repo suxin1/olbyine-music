@@ -833,11 +833,3 @@ private fun candidateSourceLabel(source: String): String = when (source) {
     else -> source
 }
 
-private fun Context.findActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        current = current.baseContext
-    }
-    return current as? Activity
-}

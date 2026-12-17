@@ -2346,6 +2346,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** 是否是自己创建的歌单（含「我喜欢」）：按「我的歌单」里的 type=0 判定，不依赖临时构造的 brief。 */
+    private fun isOwnKugouPlaylist(key: String): Boolean {
+        val state = _kugou.value
+        if (state.myPlaylists.any { !it.isCollected && com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) == key }) return true
+        return state.collection?.let { it.isOwn && it.collectKey == key } == true
+    }
+
+    /**
+     * 用 `/user/playlist` 校正收藏集合：只有 `type == 1` 的才是收藏，
+     * 自建歌单（含「我喜欢」）一律从收藏集合与本地缓存中剔除；保留刚收藏但服务端缓存尚未刷新的本地项。
+     */
+    private fun reconcileKugouCollectedKeys(
+        userid: String?,
+        playlists: List<com.olbyine.music.data.KugouPlaylistBrief>,
+    ): Set<String> {
+        val ownKeys = playlists.asSequence().filter { !it.isCollected }
+            .map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
+        val serverCollected = playlists.asSequence().filter { it.isCollected }
+            .map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
+        val merged = (app.kugouCollectedStore.collected(userid) + serverCollected) - ownKeys
+        app.kugouCollectedStore.replaceAll(userid, merged)
+        return merged
+    }
+
     /** 订阅 / 取消订阅歌单（乐观更新 + 失败回滚，本地缓存即时写）。 */
     fun toggleKugouCollect(playlist: com.olbyine.music.data.KugouPlaylistBrief) {
         if (!_kugou.value.loggedIn || _kugou.value.loginExpired) {
@@ -2353,6 +2377,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val key = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+        // 自己创建的歌单（含「我喜欢」）不属于收藏，不能走订阅 / 取消收藏
+        if (isOwnKugouPlaylist(key)) {
+            _kugou.value = _kugou.value.copy(message = "自己创建的歌单不能取消收藏")
+            return
+        }
         val wasCollected = _kugou.value.collectedIds.contains(key)
         val userid = _kugou.value.userid
         // 即时乐观更新 + 本地缓存
@@ -2384,7 +2413,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val freshPage = runCatching { app.kugou.userPlaylistsPage(page = 1, pageSize = 50) }.getOrNull()
                 val fresh = freshPage?.playlists.orEmpty()
                 if (fresh.isNotEmpty()) {
-                    app.kugouCollectedStore.replaceAll(userid, fresh.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) })
+                    app.kugouCollectedStore.replaceAll(
+                        userid,
+                        fresh.filter { it.isCollected }.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) },
+                    )
                     _kugou.value = _kugou.value.copy(
                         collectedIds = app.kugouCollectedStore.collected(userid),
                         myPlaylists = fresh,
@@ -2409,6 +2441,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** 详情页「收藏歌单」按钮：从当前 collection 还原 brief 后走统一订阅逻辑。 */
     fun toggleKugouCollectCurrent() {
         val collection = _kugou.value.collection ?: return
+        if (collection.isOwn || collection.isFavorites) return
         val brief = com.olbyine.music.data.KugouPlaylistBrief(
             id = collection.collectKey.orEmpty(),
             name = collection.title,
@@ -2436,9 +2469,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val playlists = page.playlists
                 // 用服务端真实列表校正订阅缓存（本地乐观态在 2 分钟 apicache 窗口内更及时，
                 // 这里只补充服务端已确认的项，不删除本地刚收藏但服务端尚未同步的项）
-                val userid = _kugou.value.userid
-                val serverKeys = playlists.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
-                val merged = app.kugouCollectedStore.collected(userid) + serverKeys
+                val merged = reconcileKugouCollectedKeys(_kugou.value.userid, playlists)
                 _kugou.value = _kugou.value.copy(
                     myPlaylists = playlists,
                     mineLoading = false,
@@ -2479,7 +2510,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isFavorites = playlist.isFavorites,
                 creator = playlist.creator,
                 playCount = playlist.playCount,
-                collected = _kugou.value.collectedIds.contains(key),
+                collected = !canManage && !playlist.isFavorites && _kugou.value.collectedIds.contains(key),
                 collectKey = key,
                 listId = playlist.listId.ifBlank { null },
                 isOwn = canManage,
@@ -2637,9 +2668,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refreshKugouPlaylists(): List<com.olbyine.music.data.KugouPlaylistBrief> {
         val page = app.kugou.userPlaylistsPage(page = 1, pageSize = 50)
         val now = _kugou.value
-        val userid = now.userid
-        val serverKeys = page.playlists.map { com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(it) }.toSet()
-        val merged = app.kugouCollectedStore.collected(userid) + serverKeys
+        val merged = reconcileKugouCollectedKeys(now.userid, page.playlists)
         _kugou.value = now.copy(
             myPlaylists = page.playlists,
             mineLoading = false,
