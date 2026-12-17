@@ -1037,3 +1037,120 @@ internal fun resolveArtworkUrl(raw: String?): String? {
     return value.replace("{size}", "400").takeIf { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("//") }
         ?.let { if (it.startsWith("//")) "https:$it" else it }
 }
+
+/** 酷狗会员详情（`/user/vip/detail`）里的单条业务线会员。 */
+data class KugouBusiVip(
+    /** `tvip` = 畅听会员，`svip` = 概念版会员。 */
+    val productType: String,
+    val isVip: Boolean,
+    val vipBeginTime: String?,
+    val vipEndTime: String?,
+)
+
+/** 酷狗会员详情：`data.busi_vip[]` 中的业务线会员列表（移植自 MD3Music 的会员状态区块）。 */
+data class KugouVipDetail(
+    val busiVipList: List<KugouBusiVip> = emptyList(),
+) {
+    /**
+     * 某业务线当前生效的会员项：同一业务线可能存在多条已开通记录（签到领的 1 天与购买的长期会员各一条），
+     * 取 `vip_end_time` 最晚的一条才是当前生效权益；找不到返回 null。
+     */
+    fun activeOf(productType: String): KugouBusiVip? {
+        val candidates = busiVipList.filter { it.isVip && it.productType.equals(productType, ignoreCase = true) }
+        if (candidates.isEmpty()) return null
+        return candidates.maxByOrNull { parseVipEndMs(it.vipEndTime) ?: Long.MIN_VALUE } ?: candidates.first()
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): KugouVipDetail? {
+            val data = json.optJSONObject("data") ?: json
+            val array = data.optJSONArray("busi_vip") ?: return null
+            val list = buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val type = item.optString("product_type").takeIf { it.isNotBlank() } ?: continue
+                    add(
+                        KugouBusiVip(
+                            productType = type,
+                            isVip = item.optInt("is_vip", 0) == 1,
+                            vipBeginTime = item.optString("vip_begin_time").takeIf { it.isNotBlank() && it != "null" },
+                            vipEndTime = item.optString("vip_end_time").takeIf { it.isNotBlank() && it != "null" },
+                        ),
+                    )
+                }
+            }
+            return KugouVipDetail(list)
+        }
+
+        private fun parseVipEndMs(value: String?): Long? =
+            value?.takeIf(String::isNotBlank)?.let { parseKugouDateTimeMs(it).takeIf { ms -> ms > 0L } }
+    }
+}
+
+/** 酷狗签到月记录里的单日记录（`day` 归一化为 `yyyy-MM-dd`，`vipType` 为 `svip` / `tvip`）。 */
+data class KugouVipDayRecord(
+    val day: String,
+    val vipType: String,
+) {
+    companion object {
+        fun parseList(json: JSONObject): List<KugouVipDayRecord> {
+            val data = json.optJSONObject("data") ?: json
+            val array = data.optJSONArray("list")
+                ?: data.optJSONArray("record_list")
+                ?: json.optJSONArray("list")
+                ?: return emptyList()
+            val out = ArrayList<KugouVipDayRecord>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val day = normalizeDay(item.opt("day")) ?: continue
+                out += KugouVipDayRecord(day = day, vipType = item.optString("vip_type"))
+            }
+            return out
+        }
+
+        private fun normalizeDay(raw: Any?): String? = when (raw) {
+            is String -> raw.trim().takeIf { it.isNotBlank() }
+            is Number -> {
+                val value = raw.toLong()
+                val ms = if (value > 1_000_000_000_000L) value else value * 1000L
+                runCatching {
+                    java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+                }.getOrNull()
+            }
+            else -> null
+        }
+    }
+}
+
+/** 解析会员到期时间字符串为毫秒时间戳（失败返回 null）。 */
+internal fun parseKugouVipEndMs(value: String?): Long? =
+    value?.takeIf(String::isNotBlank)?.let { parseKugouDateTimeMs(it).takeIf { ms -> ms > 0L } }
+
+/** 会员到期相对文案（如「5天后到期」）；无值或解析失败返回 null（移植自 MD3Music vip_status.dart）。 */
+internal fun formatKugouVipExpireText(endTime: String?): String? {
+    val expireMs = parseKugouVipEndMs(endTime) ?: return null
+    val diffMs = expireMs - System.currentTimeMillis()
+    if (diffMs < 0L) return "已过期"
+    val totalMinutes = diffMs / 60_000L
+    val totalHours = diffMs / 3_600_000L
+    val days = diffMs / 86_400_000L
+    return when {
+        days > 365L -> "${days / 365L}年后到期"
+        days > 30L -> "${days / 30L}个月后到期"
+        days > 0L -> "${days}天后到期"
+        totalHours > 0L -> "${totalHours}小时后到期"
+        totalMinutes > 0L -> "${totalMinutes}分钟后到期"
+        else -> "即将到期"
+    }
+}
+
+/** 会员到期精确时间 `yyyy-MM-dd HH:mm`；空值返回 `--`，非法输入原样返回。 */
+internal fun formatKugouVipDateTime(value: String?): String {
+    val text = value?.trim().orEmpty()
+    if (text.isEmpty()) return "--"
+    val dateTime = runCatching { java.time.LocalDateTime.parse(text.replaceFirst(' ', 'T').take(19)) }.getOrNull()
+        ?: return text
+    return "%04d-%02d-%02d %02d:%02d".format(
+        dateTime.year, dateTime.monthValue, dateTime.dayOfMonth, dateTime.hour, dateTime.minute,
+    )
+}

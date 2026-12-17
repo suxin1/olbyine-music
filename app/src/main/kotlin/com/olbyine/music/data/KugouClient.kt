@@ -1040,6 +1040,59 @@ class KugouClient(
         runCatching { get("/user/listen/report", params, noCache = true, allowNonOk = true) }
     }
 
+    // ==================== 签到 / 会员（移植自 MD3Music） ====================
+
+    /** 服务器时间戳（秒）；失败返回 null，调用方降级用本地时间。 */
+    suspend fun serverNow(): Long? {
+        val json = get("/server/now", noCache = true) ?: return null
+        val fromData = json.optJSONObject("data")?.optLong("timestamp", 0L) ?: 0L
+        return fromData.takeIf { it > 0L } ?: json.optLong("timestamp", 0L).takeIf { it > 0L }
+    }
+
+    /** 领取每日畅听会员（`/youth/day/vip`，必传 `receive_day=yyyy-MM-dd`）。原始响应交给调用方判定。 */
+    suspend fun claimDayVip(receiveDay: String): JSONObject? = get(
+        "/youth/day/vip",
+        mapOf("receive_day" to receiveDay),
+        noCache = true,
+        allowNonOk = true,
+    ).also { it?.let(::checkAuthBiz) }
+
+    /** 升级每日概念版会员（`/youth/day/vip/upgrade`，概念版双签到第二步）。 */
+    suspend fun upgradeDayVip(): JSONObject? = get(
+        "/youth/day/vip/upgrade",
+        noCache = true,
+        allowNonOk = true,
+    ).also { it?.let(::checkAuthBiz) }
+
+    /** 当月签到记录（`/youth/month/vip/record`）；传入 yyyy-MM 避免服务端默认返回最早月份。 */
+    suspend fun monthVipRecord(month: String): JSONObject? = get(
+        "/youth/month/vip/record",
+        mapOf("month" to month),
+        noCache = true,
+        allowNonOk = true,
+    )
+
+    /** 会员到期详情（`/user/vip/detail`，`data.busi_vip[]` 含畅听 tvip / 概念 svip 的到期时间）。 */
+    suspend fun vipDetail(): KugouVipDetail? {
+        val json = get("/user/vip/detail", noCache = true, allowNonOk = true) ?: return null
+        checkAuthBiz(json)
+        return KugouVipDetail.fromJson(json)
+    }
+
+    /** 听歌上报领取 VIP（`/youth/listen/song`）；`error_code=130012` 表示今日已领取。 */
+    suspend fun listenSongClaim(): JSONObject? = get(
+        "/youth/listen/song",
+        noCache = true,
+        allowNonOk = true,
+    ).also { it?.let(::checkAuthBiz) }
+
+    /** 广告播放上报领取 VIP（`/youth/vip`）；`error_code=30002` 表示今日次数已用光。 */
+    suspend fun claimAdVip(): JSONObject? = get(
+        "/youth/vip",
+        noCache = true,
+        allowNonOk = true,
+    ).also { it?.let(::checkAuthBiz) }
+
     private suspend fun get(
         path: String,
         params: Map<String, String> = emptyMap(),

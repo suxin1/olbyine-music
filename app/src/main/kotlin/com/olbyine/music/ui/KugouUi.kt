@@ -175,10 +175,16 @@ internal fun KugouScreen(
     onOpenSimilar: () -> Unit,
     onCloseSimilar: () -> Unit,
     onRetrySimilar: () -> Unit,
+    onLoadSignIn: () -> Unit,
+    onKugouSignIn: () -> Unit,
+    onKugouListenClaim: () -> Unit,
+    onKugouAdClaim: () -> Unit,
+    onSetKugouAutoSignIn: (Boolean) -> Unit,
     backGestureEnabled: Boolean = true,
 ) {
     val collection = state.collection
     var managingPlaylists by rememberSaveable { mutableStateOf(false) }
+    var signInCalendarOpen by rememberSaveable { mutableStateOf(false) }
     var createPlaylistDialog by remember { mutableStateOf(false) }
     if (collection != null) {
         BackHandler(enabled = backGestureEnabled) { onCloseCollection() }
@@ -202,6 +208,22 @@ internal fun KugouScreen(
                 onCreatePlaylist(name)
             }
         }
+        return
+    }
+
+    if (signInCalendarOpen && collection == null) {
+        BackHandler(enabled = backGestureEnabled) { signInCalendarOpen = false }
+        LaunchedEffect(Unit) { onLoadSignIn() }
+        KugouSignInCalendarPage(
+            state = state,
+            bottomPadding = bottomPadding,
+            onBack = { signInCalendarOpen = false },
+            onRefresh = onLoadSignIn,
+            onManualSignIn = onKugouSignIn,
+            onListenClaim = onKugouListenClaim,
+            onAdClaim = onKugouAdClaim,
+            onToggleAutoSignIn = onSetKugouAutoSignIn,
+        )
         return
     }
 
@@ -269,7 +291,10 @@ internal fun KugouScreen(
                         when (state.tab) {
                             KugouTab.RECOMMEND -> onLoadDaily(false)
                             KugouTab.RANK -> onLoadRanks()
-                            KugouTab.MINE -> if (state.loggedIn && !state.loginExpired) onLoadMine(false)
+                            KugouTab.MINE -> if (state.loggedIn && !state.loginExpired) {
+                                onLoadMine(false)
+                                onLoadSignIn()
+                            }
                             KugouTab.SEARCH -> Unit
                         }
                     }
@@ -361,6 +386,7 @@ internal fun KugouScreen(
                                     onLogout = onLogout,
                                     onCreate = { createPlaylistDialog = true },
                                     onOpenManager = { managingPlaylists = true },
+                                    onOpenSignInCalendar = { signInCalendarOpen = true },
                                 )
                             }
                         }
@@ -712,6 +738,7 @@ private fun KugouMineTab(
     onLogout: () -> Unit,
     onCreate: () -> Unit,
     onOpenManager: () -> Unit,
+    onOpenSignInCalendar: () -> Unit,
 ) {
     if (!state.loggedIn || state.loginExpired) {
         KugouLoginPrompt(
@@ -752,6 +779,13 @@ private fun KugouMineTab(
                 }
                 PillButton("退出", onLogout, style = PillStyle.OUTLINED, height = 34.dp, horizontalPadding = 14.dp)
             }
+        }
+        item(key = "mine-vip-card") {
+            KugouVipCard(
+                state = state,
+                onOpenCalendar = onOpenSignInCalendar,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            )
         }
         item {
             Row(

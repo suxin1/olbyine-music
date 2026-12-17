@@ -1051,6 +1051,11 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                     onOpenSimilar = viewModel::openKugouSimilarPlaylists,
                                     onCloseSimilar = viewModel::closeKugouSimilarPlaylists,
                                     onRetrySimilar = viewModel::reloadKugouSimilarPlaylists,
+                                    onLoadSignIn = viewModel::loadKugouSignIn,
+                                    onKugouSignIn = viewModel::manualKugouSignIn,
+                                    onKugouListenClaim = viewModel::kugouListenSongClaim,
+                                    onKugouAdClaim = viewModel::kugouClaimAdVip,
+                                    onSetKugouAutoSignIn = viewModel::setKugouAutoSignIn,
                                     backGestureEnabled = !playerOpen && !state.lyricsVisible,
                                 )
                                 if (commentState.active) {

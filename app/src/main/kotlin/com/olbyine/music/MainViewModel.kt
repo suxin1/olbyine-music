@@ -438,6 +438,19 @@ data class KugouUiState(
     val playlistPicker: KugouPlaylistPickerState? = null,
     /** 歌单详情「相似歌单」弹层（非空时展示弹层）。 */
     val similar: KugouSimilarState? = null,
+    // 签到日历 / 会员状态（移植自 MD3Music）
+    val vipDetail: com.olbyine.music.data.KugouVipDetail? = null,
+    /** 当月签到记录（原始月份，UI 负责按当前年月与 svip 过滤）。 */
+    val signInRecords: List<com.olbyine.music.data.KugouVipDayRecord> = emptyList(),
+    val signInRecordsLoading: Boolean = false,
+    /** 本地打卡兜底日期（yyyy-MM-dd 集合），服务端记录不及时时保证今天立即打勾。 */
+    val localSignedDays: Set<String> = emptySet(),
+    val autoSignInEnabled: Boolean = true,
+    val manualSignInRunning: Boolean = false,
+    val listenClaimRunning: Boolean = false,
+    val adClaimRunning: Boolean = false,
+    /** 签到 / 领取操作的结果提示（显示在签到日历页）。 */
+    val signInMessage: String? = null,
 )
 
 data class BackupUiState(
@@ -564,7 +577,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _kuwo = MutableStateFlow(KuwoUiState())
     val kuwoState: StateFlow<KuwoUiState> = _kuwo
     private var kuwoJob: Job? = null
-    private val _kugou = MutableStateFlow(KugouUiState())
+    private val _kugou = MutableStateFlow(KugouUiState(autoSignInEnabled = app.kugouSignInStore.autoSignIn))
     val kugouState: StateFlow<KugouUiState> = _kugou
     private var kugouJob: Job? = null
     private var kugouDailyJob: Job? = null
@@ -585,6 +598,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var kugouPickerJob: Job? = null
     private var kugouPlaylistPickerJob: Job? = null
     private var kugouSimilarJob: Job? = null
+    private var kugouAutoSignInJob: Job? = null
+    private var kugouSignInLoadJob: Job? = null
+    private var kugouListenClaimJob: Job? = null
+    private var kugouAdClaimJob: Job? = null
     /** 当前账号「我喜欢」歌单的 listid（写接口用）与歌曲记录 fileid（取消收藏删除用）。 */
     private var kugouFavoriteListId: String? = null
     private var kugouFavoriteFileIds: Map<String, String> = emptyMap()
@@ -2125,6 +2142,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             current.avatarUrl == session.avatarUrl && current.vip == session.vip
         ) return
         val accountChanged = current.userid != session.userid
+        val wasSignedIn = current.loggedIn && !current.loginExpired
+        val nowSignedIn = session.loggedIn && !session.expired
         var next = current.copy(
             loggedIn = session.loggedIn,
             loginExpired = session.expired,
@@ -2133,7 +2152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             avatarUrl = session.avatarUrl,
             vip = session.vip,
         )
-        if (!session.loggedIn || session.expired) {
+        if (!nowSignedIn) {
             // 登出 / 过期：丢弃未上报的播放段，避免用失效凭据补发
             app.kugouListenReporter.discard()
             next = next.copy(
@@ -2156,6 +2175,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 similar = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
+                // 签到 / 会员状态属于账号数据，登出或过期后清空
+                vipDetail = null,
+                signInRecords = emptyList(),
+                signInRecordsLoading = false,
+                localSignedDays = emptySet(),
+                manualSignInRunning = false,
+                listenClaimRunning = false,
+                adClaimRunning = false,
+                signInMessage = null,
             )
             kugouMineJob?.cancel()
             kugouPlaylistCoverJob?.cancel()
@@ -2169,6 +2197,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouPickerJob?.cancel()
             kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
+            cancelKugouSignInJobs()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
         } else if (accountChanged) {
@@ -2192,6 +2221,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 similar = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
+                // 切号：清掉上一个账号的签到 / 会员状态，避免串号
+                vipDetail = null,
+                signInRecords = emptyList(),
+                signInRecordsLoading = false,
+                localSignedDays = emptySet(),
+                manualSignInRunning = false,
+                listenClaimRunning = false,
+                adClaimRunning = false,
+                signInMessage = null,
             )
             kugouMineJob?.cancel()
             kugouPlaylistCoverJob?.cancel()
@@ -2205,13 +2243,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouPickerJob?.cancel()
             kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
+            cancelKugouSignInJobs()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
         }
-        // 订阅状态按账号从本地缓存恢复，切号后立即得到该账号的正确状态
-        next = next.copy(collectedIds = app.kugouCollectedStore.collected(session.userid))
+        // 订阅状态 / 本地打卡兜底按账号从本地缓存恢复，切号后立即得到该账号的正确状态
+        next = next.copy(
+            collectedIds = app.kugouCollectedStore.collected(session.userid),
+            localSignedDays = if (nowSignedIn) app.kugouSignInStore.signedDays(session.userid) else emptySet(),
+            autoSignInEnabled = app.kugouSignInStore.autoSignIn,
+        )
         _kugou.value = next
         applyKugouFavoritesToOnlineTracks()
+        // 登录 / 切号 / 冷启动进入已登录账号：延迟自动签到一次（对齐 MD3Music）
+        if (nowSignedIn && (accountChanged || !wasSignedIn)) {
+            scheduleKugouAutoSignIn()
+        }
+    }
+
+    /** 取消所有签到相关任务（登出 / 切号时调用，避免给旧账号补签或继续刷广告领取）。 */
+    private fun cancelKugouSignInJobs() {
+        kugouAutoSignInJob?.cancel()
+        kugouAutoSignInJob = null
+        kugouSignInLoadJob?.cancel()
+        kugouSignInLoadJob = null
+        kugouListenClaimJob?.cancel()
+        kugouListenClaimJob = null
+        kugouAdClaimJob?.cancel()
+        kugouAdClaimJob = null
     }
 
     fun selectKugouTab(tab: KugouTab) {
@@ -2493,6 +2552,285 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             syncKugouAuth(session)
             if (session.expired) {
                 _kugou.value = _kugou.value.copy(message = "酷狗登录已过期，请重新登录")
+            }
+        }
+    }
+
+    // ==================== 酷狗签到 / 会员（移植自 MD3Music） ====================
+
+    /** 调度一次登录后自动签到：延迟 10s 避开首屏请求高峰（对齐 MD3Music 的 kPostLoginSignInDelay）。 */
+    private fun scheduleKugouAutoSignIn() {
+        kugouAutoSignInJob?.cancel()
+        kugouAutoSignInJob = viewModelScope.launch {
+            delay(10_000L)
+            kugouAutoSignInJob = null
+            // 延时期间可能已登出 / 切号：只对仍在登录态执行，避免给已注销账号签到
+            val current = _kugou.value
+            if (!current.loggedIn || current.loginExpired) return@launch
+            autoKugouSignInIfNeeded()
+        }
+    }
+
+    /** 领取日期：优先服务器时间（失败降级本地时间），格式 yyyy-MM-dd。 */
+    private suspend fun kugouReceiveDay(): String {
+        val ts = runCatching { app.kugou.serverNow() }.getOrNull()?.takeIf { it > 0L }
+            ?: (System.currentTimeMillis() / 1000L)
+        return java.time.Instant.ofEpochSecond(ts).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+    }
+
+    /** 本地打卡兜底：签到成功后立刻标记今天并持久化，日历立即打勾且跨重启保留。 */
+    private fun markKugouSignedToday() {
+        val userid = _kugou.value.userid
+        val day = java.time.LocalDate.now().toString()
+        app.kugouSignInStore.markSigned(userid, day)
+        _kugou.value = _kugou.value.copy(localSignedDays = _kugou.value.localSignedDays + day)
+    }
+
+    /**
+     * 自动签到（含概念版双签到）：登录后自动调用，若今天已签到则跳过；
+     * 受「每日自动签到」开关控制，失败静默不打扰用户（对齐 MD3Music autoReceiveVipIfNeeded）。
+     */
+    private suspend fun autoKugouSignInIfNeeded() {
+        if (!_kugou.value.loggedIn || _kugou.value.loginExpired) return
+        if (!app.kugouSignInStore.autoSignIn) return
+        try {
+            val receiveDay = kugouReceiveDay()
+            // 1. 领取畅听 VIP
+            val claim = runCatching { app.kugou.claimDayVip(receiveDay) }.getOrNull() ?: return
+            val claimCode = claim.longOrNull("error_code")
+            val claimOk = claim.longOrNull("status") == 1L || claimCode == 0L
+            // 131001 = 今日已领取，也视为成功
+            if (!claimOk && claimCode != 131001L) return
+            // 2. 升级概念版 VIP（今日已升级过时返回 297002 等包装体，视为已成立）
+            runCatching { app.kugou.upgradeDayVip() }
+            // 走到这里说明本次签到在业务上成立（含今日已领取/已升级）：标记今日已签并刷新资料与打卡记录
+            markKugouSignedToday()
+            runCatching { app.kugou.userDetail() }
+            refreshKugouSignInData()
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+        }
+    }
+
+    /** 刷新签到月记录与会员到期信息（失败保留旧值）。 */
+    private suspend fun refreshKugouSignInData() {
+        val month = java.time.YearMonth.now().toString()
+        val records = runCatching { app.kugou.monthVipRecord(month) }.getOrNull()
+            ?.let { com.olbyine.music.data.KugouVipDayRecord.parseList(it) }
+        val detail = runCatching { app.kugou.vipDetail() }.getOrNull()
+        if (!_kugou.value.loggedIn || _kugou.value.loginExpired) return
+        _kugou.value = _kugou.value.copy(
+            signInRecords = records ?: _kugou.value.signInRecords,
+            vipDetail = detail ?: _kugou.value.vipDetail,
+        )
+    }
+
+    /** 打开签到日历 / 刷新：拉取当月签到记录与会员到期信息。 */
+    fun loadKugouSignIn() {
+        val current = _kugou.value
+        if (!current.loggedIn || current.loginExpired) return
+        if (current.signInRecordsLoading) return
+        _kugou.value = current.copy(signInRecordsLoading = true)
+        kugouSignInLoadJob?.cancel()
+        kugouSignInLoadJob = viewModelScope.launch {
+            try {
+                refreshKugouSignInData()
+                _kugou.value = _kugou.value.copy(signInRecordsLoading = false)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(signInRecordsLoading = false, signInMessage = "读取签到记录失败，请稍后重试")
+            }
+        }
+    }
+
+    /** 开关「每日自动签到」：开启后若已登录会立刻补一次调度。 */
+    fun setKugouAutoSignIn(enabled: Boolean) {
+        app.kugouSignInStore.autoSignIn = enabled
+        _kugou.value = _kugou.value.copy(
+            autoSignInEnabled = enabled,
+            signInMessage = if (enabled) "已开启每日自动签到" else "已关闭每日自动签到",
+        )
+        if (enabled) {
+            val current = _kugou.value
+            if (current.loggedIn && !current.loginExpired) scheduleKugouAutoSignIn()
+        } else {
+            kugouAutoSignInJob?.cancel()
+            kugouAutoSignInJob = null
+        }
+    }
+
+    private data class KugouSignInResult(val ok: Boolean, val message: String)
+
+    /** 手动签到：不依赖自动签到开关与本地已签拦截，始终请求；结果写入 signInMessage。 */
+    fun manualKugouSignIn() {
+        val current = _kugou.value
+        if (current.manualSignInRunning) return
+        if (!current.loggedIn || current.loginExpired) {
+            _kugou.value = current.copy(signInMessage = "请先登录酷狗音乐")
+            return
+        }
+        _kugou.value = current.copy(manualSignInRunning = true, signInMessage = null)
+        viewModelScope.launch {
+            try {
+                val receiveDay = kugouReceiveDay()
+                val result = kugouSignInOnce(receiveDay)
+                if (result.ok) {
+                    markKugouSignedToday()
+                    runCatching { app.kugou.userDetail() }
+                    refreshKugouSignInData()
+                }
+                _kugou.value = _kugou.value.copy(manualSignInRunning = false, signInMessage = result.message)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(manualSignInRunning = false, signInMessage = "签到失败，请稍后重试")
+            }
+        }
+    }
+
+    /**
+     * 单次签到流程：领取畅听 VIP（claim）→ 升级概念版（upgrade）。
+     * 只有两步都明确成功（或返回「今日已领取 / 已升级」）才算签到成功（对齐 MD3Music `_signInOnce`）。
+     */
+    private suspend fun kugouSignInOnce(receiveDay: String): KugouSignInResult {
+        // 1. 领取畅听 VIP（基础签到）
+        val claim = app.kugou.claimDayVip(receiveDay)
+            ?: return KugouSignInResult(false, "签到请求无响应，请稍后重试")
+        val claimStatus = claim.longOrNull("status")
+        val claimCode = claim.longOrNull("error_code")
+        val claimMsg = claim.optString("error_msg").ifBlank { claim.optString("msg") }
+        val claimSsaCode = claim.optString("ssaCode").ifBlank { claim.optString("eventid") }
+        val claimOk = claimStatus == 1L || claimCode == 0L
+        val claimAlreadyDone = claimCode == 131001L
+        if (!claimOk && !claimAlreadyDone) {
+            if (claimCode == 20028L && claimSsaCode.isNotBlank()) {
+                return KugouSignInResult(false, "签到需要安全验证，请稍后重试")
+            }
+            return KugouSignInResult(false, kugouSignInErrorMessage(claimMsg, claimCode))
+        }
+        // 2. 升级为概念版（完整）会员 —— 概念版双签到第二步，失败不能静默吞掉
+        val upgrade = runCatching { app.kugou.upgradeDayVip() }.getOrNull()
+        val upgradeStatus = upgrade?.longOrNull("status")
+        val upgradeCode = upgrade?.longOrNull("error_code")
+        val upgradeMsg = upgrade?.optString("error_msg")?.takeIf(String::isNotBlank)
+            ?: upgrade?.optString("msg").orEmpty()
+        val upgradeSsaCode = upgrade?.optString("ssaCode").orEmpty().ifBlank { upgrade?.optString("eventid").orEmpty() }
+        // 已升级过（20030 / 131001 / 297002，或提示包含「已升级 / 已领取 / 已签到」等）视为本次签到仍成功
+        val upgradeAlreadyDone = upgradeCode == 20030L || upgradeCode == 131001L || upgradeCode == 297002L ||
+            kugouSignInDoneHint(upgradeMsg)
+        val upgradeOk = upgrade != null && (upgradeStatus == 1L || upgradeCode == 0L || upgradeAlreadyDone)
+        if (!upgradeOk) {
+            if (upgradeCode == 20028L && upgradeSsaCode.isNotBlank()) {
+                return KugouSignInResult(false, "畅听VIP已领取，签到需要安全验证，请稍后重试")
+            }
+            val tail = if (kugouContainsChinese(upgradeMsg)) upgradeMsg else kugouMapYouthVipError(upgradeCode)
+            return KugouSignInResult(false, "畅听VIP已领取，但升级概念版失败：$tail")
+        }
+        return KugouSignInResult(true, "签到成功（概念版会员）")
+    }
+
+    private fun kugouSignInDoneHint(message: String?): Boolean {
+        val msg = message.orEmpty()
+        return msg.contains("已升级") || msg.contains("已领取") || msg.contains("已签到") ||
+            msg.contains("升级过") || msg.contains("已领取过") || msg.contains("已是") ||
+            msg.lowercase().contains("already")
+    }
+
+    private fun kugouContainsChinese(text: String?): Boolean =
+        text?.any { it in '\u4e00'..'\u9fa5' } == true
+
+    /** 优先返回服务端中文提示；无中文时用错误码映射兜底。 */
+    private fun kugouSignInErrorMessage(rawMessage: String?, code: Long?): String {
+        val trimmed = rawMessage?.trim().orEmpty()
+        return if (kugouContainsChinese(trimmed)) trimmed else kugouMapYouthVipError(code)
+    }
+
+    private fun kugouMapYouthVipError(code: Long?): String = when (code) {
+        20006L -> "签名错误，请重新登录后重试"
+        20010L -> "参数错误（领取日期格式有误）"
+        20018L -> "登录已过期，请重新登录"
+        20028L -> "酷狗拒绝领取：账号可能不符合资格，或该功能已停用"
+        20030L -> "已升级过概念版，无需重复领取"
+        20033L -> "今日已签到，无需重复领取"
+        20034L -> "领取失败：领取次数已达上限"
+        131001L -> "今日已签到，无需重复领取"
+        else -> "签到失败，请稍后重试（错误码：${code ?: "未知"}）"
+    }
+
+    private fun kugouMapListenAdError(code: Long?): String = when (code) {
+        130012L -> "今日已领取"
+        30002L -> "今日广告次数已用光"
+        20006L -> "签名错误，请重新登录后重试"
+        20010L -> "参数错误"
+        20018L -> "登录已过期，请重新登录"
+        20028L -> "酷狗拒绝领取：账号可能不符合资格，或该功能已停用"
+        else -> "领取失败，请稍后重试（错误码：${code ?: "未知"}）"
+    }
+
+    /** 听歌上报领取 VIP（`/youth/listen/song`）；130012 今日已领取视为成功。 */
+    fun kugouListenSongClaim() {
+        val current = _kugou.value
+        if (current.listenClaimRunning) return
+        if (!current.loggedIn || current.loginExpired) {
+            _kugou.value = current.copy(signInMessage = "请先登录酷狗音乐")
+            return
+        }
+        _kugou.value = current.copy(listenClaimRunning = true, signInMessage = null)
+        kugouListenClaimJob?.cancel()
+        kugouListenClaimJob = viewModelScope.launch {
+            try {
+                val resp = app.kugou.listenSongClaim()
+                val message = when {
+                    resp == null -> "请求无响应，请稍后重试"
+                    resp.longOrNull("status") == 1L -> "听歌领取成功"
+                    resp.longOrNull("error_code") == 130012L -> "今日已领取"
+                    else -> kugouMapListenAdError(resp.longOrNull("error_code"))
+                }
+                _kugou.value = _kugou.value.copy(listenClaimRunning = false, signInMessage = message)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                _kugou.value = _kugou.value.copy(listenClaimRunning = false, signInMessage = "领取失败，请稍后重试")
+            }
+        }
+    }
+
+    /**
+     * 广告播放上报领取 VIP（`/youth/vip`）：最多 8 次，成功且非最后一次间隔 30s；
+     * `error_code=30002`（次数已用光）提前正常停止（对齐 MD3Music / kgcheckin）。
+     */
+    fun kugouClaimAdVip() {
+        val current = _kugou.value
+        if (current.adClaimRunning) return
+        if (!current.loggedIn || current.loginExpired) {
+            _kugou.value = current.copy(signInMessage = "请先登录酷狗音乐")
+            return
+        }
+        _kugou.value = current.copy(adClaimRunning = true, signInMessage = null)
+        kugouAdClaimJob?.cancel()
+        kugouAdClaimJob = viewModelScope.launch {
+            var success = 0
+            try {
+                for (i in 1..8) {
+                    val resp = app.kugou.claimAdVip()
+                    val status = resp?.longOrNull("status")
+                    val code = resp?.longOrNull("error_code")
+                    if (status == 1L) {
+                        success++
+                        if (i != 8) delay(30_000L)
+                    } else if (code == 30002L) {
+                        val message = if (success > 0) "广告领取 $success/8 次，今日次数已用光" else "今日广告次数已用光"
+                        _kugou.value = _kugou.value.copy(adClaimRunning = false, signInMessage = message)
+                        return@launch
+                    } else {
+                        val prefix = if (success > 0) "领取 $success/8 次后失败：" else "领取失败："
+                        _kugou.value = _kugou.value.copy(adClaimRunning = false, signInMessage = prefix + kugouMapListenAdError(code))
+                        return@launch
+                    }
+                }
+                _kugou.value = _kugou.value.copy(adClaimRunning = false, signInMessage = "广告领取 $success/8 次")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val message = if (success > 0) "领取 $success/8 次后中断，请稍后重试" else "领取失败，请稍后重试"
+                _kugou.value = _kugou.value.copy(adClaimRunning = false, signInMessage = message)
             }
         }
     }
@@ -6417,3 +6755,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val TTML_ROOT = Regex("<(?:\\w+:)?tt(?:\\s|>)", RegexOption.IGNORE_CASE)
     }
 }
+
+/** 仅在字段存在且非 null 时返回长整型值（区分 0 与缺失）。 */
+private fun org.json.JSONObject.longOrNull(key: String): Long? =
+    if (has(key) && !isNull(key)) runCatching { optLong(key) }.getOrNull() else null
+

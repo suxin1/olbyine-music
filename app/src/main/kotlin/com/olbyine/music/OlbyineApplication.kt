@@ -63,6 +63,8 @@ class OlbyineApplication : Application() {
     val kugou: com.olbyine.music.data.KugouClient by lazy { com.olbyine.music.data.KugouClient(kugouServer, kugouAuth) }
     /** 酷狗已订阅歌单的本地状态缓存（规避服务端 2 分钟 apicache）。 */
     val kugouCollectedStore by lazy { com.olbyine.music.data.KugouCollectedPlaylistStore(this) }
+    /** 酷狗签到本地状态：本地打卡日期兜底 + 每日自动签到开关。 */
+    val kugouSignInStore by lazy { com.olbyine.music.data.KugouSignInStore(this) }
     /** 酷狗真实播放事件上报（听歌记录 / 等级）。懒创建，依赖全部延迟读取。 */
     val kugouListenReporter by lazy {
         com.olbyine.music.data.KugouListenReporter(
