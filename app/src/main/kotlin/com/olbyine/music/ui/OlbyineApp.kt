@@ -360,6 +360,11 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     var downloadTarget by remember { mutableStateOf<com.olbyine.music.data.NeteaseSong?>(null) }
     var scRevealUser by remember { mutableStateOf<com.olbyine.music.data.ScUser?>(null) }
     var playlistPickerFor by remember { mutableStateOf<Track?>(null) }
+    // 与网易云一致：任意入口对酷狗曲目「加入歌单」都走酷狗自建歌单选择器，其余来源仍走 playlistPickerFor 分派。
+    val openAddToPlaylist: (Track) -> Unit = { track ->
+        if (track.id.startsWith("kg:")) viewModel.openKugouPlaylistPicker(track)
+        else playlistPickerFor = track
+    }
     val neteaseLike = remember(neteaseState.liked, viewModel) {
         NeteaseLikeActions(
             isLiked = { id -> id in neteaseState.liked },
@@ -368,7 +373,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     }
     val trackActions = remember(viewModel) {
         TrackActions(
-            addToPlaylist = { playlistPickerFor = it },
+            addToPlaylist = { openAddToPlaylist(it) },
             playNext = { viewModel.playNext(listOf(it)) },
             enqueue = { viewModel.enqueue(listOf(it)) },
         )
@@ -483,10 +488,14 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     } else {
         val current = state.currentTrack
         if (current != null && current.isOnline) {
-            val liked = if (current.id.startsWith("sc:")) {
-                current.id.removePrefix("sc:").toLongOrNull()?.let { it in soundCloudLiked } == true
-            } else {
-                current.id.removePrefix("ncm:").toLongOrNull()?.let { it in neteaseState.liked } == true
+            val liked = when {
+                current.id.startsWith("sc:") ->
+                    current.id.removePrefix("sc:").toLongOrNull()?.let { it in soundCloudLiked } == true
+                current.id.startsWith("kg:") ->
+                    current.id.removePrefix("kg:").lowercase() in kugouState.favoriteHashes
+                current.id.startsWith("ncm:") ->
+                    current.id.removePrefix("ncm:").toLongOrNull()?.let { it in neteaseState.liked } == true
+                else -> current.favorite
             }
             state.copy(currentTrack = current.copy(favorite = liked))
         } else state
@@ -1597,14 +1606,19 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             onMatchMetadata = { viewModel.matchMetadata(state.currentTrack) },
                             onPlayQueueIndex = viewModel::playQueueIndex,
                             onOpenLibrary = { viewModel.navigateTo(AppDestination.LIBRARY) },
-                            onRevealInLibrary = { state.currentTrack?.let(viewModel::revealInLibrary) },
+                            onRevealInLibrary = {
+                                val current = state.currentTrack
+                                // 酷狗曲目没有可定位的本地文件夹：这颗按钮改为打开本地音乐库歌单，收藏到自建歌单
+                                if (current != null && current.id.startsWith("kg:")) playlistPickerFor = current
+                                else current?.let(viewModel::revealInLibrary)
+                            },
                             onListening = setListening,
                             onGrantAccess = grantAccess,
                             onOpenExternalApp = openExternalApp,
                             shared = shared,
                             pageActive = playerPageShown,
                             onTransition = viewModel::setTransitionMode,
-                            onAddToPlaylist = { playlistPickerFor = state.currentTrack },
+                            onAddToPlaylist = { state.currentTrack?.let(openAddToPlaylist) },
                             onGoToAlbum = {
                                 state.currentTrack?.let { current ->
                                     if (current.id.startsWith("ncm:")) {
@@ -1806,7 +1820,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             onMove = viewModel::moveQueueInPlayOrder,
                             actions = QueueItemActions(
                                 playNext = { viewModel.playNext(listOf(it)) },
-                                addToPlaylist = { playlistPickerFor = it },
+                                addToPlaylist = { openAddToPlaylist(it) },
                                 share = { shareFor = it to null },
                                 comments = { target ->
                                     when {
@@ -2039,6 +2053,26 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                 }
             }
         }
+    }
+    kugouState.playlistPicker?.let { picker ->
+        KugouPlaylistPicker(
+            picker = picker,
+            playlists = kugouState.myPlaylists.filter { it.canEdit },
+            loading = kugouState.mineLoading && kugouState.myPlaylists.isEmpty(),
+            libraryPlaylists = state.playlists,
+            libraryTracks = state.tracks + state.streamedTracks,
+            onPick = viewModel::addKugouTrackToPlaylist,
+            onCreate = viewModel::createKugouPlaylistWithTrack,
+            onPickLibrary = { id ->
+                viewModel.closeKugouPlaylistPicker()
+                viewModel.addStreamedTrackToLibraryPlaylist(id, picker.track)
+            },
+            onCreateLibrary = { name ->
+                viewModel.closeKugouPlaylistPicker()
+                viewModel.createLibraryPlaylistWithStreamedTrack(name, picker.track)
+            },
+            onDismiss = viewModel::closeKugouPlaylistPicker,
+        )
     }
     downloadTarget?.let { song ->
         NeteaseDownloadDialog(

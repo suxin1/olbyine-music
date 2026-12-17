@@ -497,7 +497,7 @@ private fun PlayerBody(
                         HeldSlot(playerButton(com.olbyine.music.data.PlayerButtons.FOLDER)) {
                             SideGlyph(
                                 Icons.Rounded.FolderOpen,
-                                "在文件夹中显示",
+                                if (track.id.startsWith("kg:")) "收藏到本地歌单" else "在文件夹中显示",
                                 onRevealInLibrary,
                                 glass,
                                 enabled = listening == null,
@@ -661,6 +661,7 @@ private fun LandscapePlayerBody(
                         playSize = if (roomy) 60.dp else 52.dp,
                         onRevealInLibrary = onRevealInLibrary,
                         folderEnabled = listening == null,
+                        folderToPlaylist = track.id.startsWith("kg:"),
                     )
                     UtilityRow(
                         listening = listening != null,
@@ -693,6 +694,7 @@ private fun LandscapeTransport(
     playSize: Dp,
     onRevealInLibrary: () -> Unit,
     folderEnabled: Boolean,
+    folderToPlaylist: Boolean = false,
 ) {
     val ink = MaterialTheme.colorScheme.onBackground
     val kind = LocalStyleSpec.current.transport
@@ -740,7 +742,13 @@ private fun LandscapeTransport(
         }
         if (showFolder) {
             Box(Modifier.align(Alignment.CenterEnd)) {
-                SideGlyph(Icons.Rounded.FolderOpen, "在文件夹中显示", onRevealInLibrary, glass, enabled = folderEnabled)
+                SideGlyph(
+                    Icons.Rounded.FolderOpen,
+                    if (folderToPlaylist) "收藏到本地歌单" else "在文件夹中显示",
+                    onRevealInLibrary,
+                    glass,
+                    enabled = folderEnabled,
+                )
             }
         }
     }
@@ -2223,7 +2231,13 @@ private fun FullCoverPlayerBody(
                         modeEnabled = listening == null,
                         trailing = {
                             HeldSlot(playerButton(com.olbyine.music.data.PlayerButtons.FOLDER)) {
-                                SideGlyph(Icons.Rounded.FolderOpen, "在文件夹中显示", onRevealInLibrary, glass, enabled = listening == null)
+                                SideGlyph(
+                                    Icons.Rounded.FolderOpen,
+                                    if (track.id.startsWith("kg:")) "收藏到本地歌单" else "在文件夹中显示",
+                                    onRevealInLibrary,
+                                    glass,
+                                    enabled = listening == null,
+                                )
                             }
                         },
                     )

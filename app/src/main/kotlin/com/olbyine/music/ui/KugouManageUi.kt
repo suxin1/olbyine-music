@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkRemove
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.olbyine.music.KugouPlaylistPickerState
 import com.olbyine.music.KugouSongPickerState
 import com.olbyine.music.KugouUiState
 import com.olbyine.music.data.HapticArea
@@ -359,6 +362,227 @@ internal fun KugouSongPickerDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 播放页「加入歌单」的酷狗版选择器：交互对齐网易云 [NeteasePlaylistPicker]——
+ * 顶部可切换「酷狗歌单 / 音乐库歌单」；酷狗歌单走酷狗服务（`/playlist/tracks/add`，支持新建自建歌单），
+ * 音乐库歌单走本地曲目入本地歌单，两条路径互不影响。
+ */
+@Composable
+internal fun KugouPlaylistPicker(
+    picker: KugouPlaylistPickerState,
+    playlists: List<KugouPlaylistBrief>,
+    loading: Boolean,
+    libraryPlaylists: List<com.olbyine.music.data.Playlist> = emptyList(),
+    libraryTracks: List<com.olbyine.music.data.Track> = emptyList(),
+    onPick: (KugouPlaylistBrief) -> Unit,
+    onCreate: (String) -> Unit,
+    onPickLibrary: (String) -> Unit,
+    onCreateLibrary: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var naming by remember { mutableStateOf(false) }
+    var namingLibrary by remember { mutableStateOf(false) }
+    var libraryMode by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
+    val libraryTrackById = remember(libraryTracks) {
+        libraryTracks.associateBy(com.olbyine.music.data.Track::id)
+    }
+    val pickState = rememberLazyListState()
+    val pickAtTop by remember(pickState) {
+        androidx.compose.runtime.derivedStateOf {
+            pickState.firstVisibleItemIndex == 0 && pickState.firstVisibleItemScrollOffset <= 2
+        }
+    }
+    GlassBottomSheet(
+        onDismissRequest = onDismiss,
+        dismissBlocked = !pickAtTop && !picker.adding,
+        protectContentScroll = true,
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 560.dp)) {
+            Text(
+                "收藏到歌单",
+                Modifier.padding(horizontal = 22.dp),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(
+                "${picker.track.title} · ${picker.track.artist}",
+                Modifier.padding(horizontal = 22.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.size(10.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PickerChip("酷狗歌单", !libraryMode) {
+                    if (!picker.adding) libraryMode = false
+                }
+                PickerChip("音乐库歌单", libraryMode) {
+                    if (!picker.adding) libraryMode = true
+                }
+            }
+            Spacer(Modifier.size(8.dp))
+            if (libraryMode) {
+                LazyColumn(Modifier.fillMaxWidth(), state = pickState) {
+                    item(key = "library-new") {
+                        PickerRow(
+                            leading = {
+                                Box(
+                                    Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)),
+                                    contentAlignment = Alignment.Center,
+                                ) { StyledIcon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface) }
+                            },
+                            title = "新建歌单",
+                            subtitle = "在音乐库里新建，并把这首歌放进去",
+                            onClick = { if (!picker.adding) namingLibrary = true },
+                        )
+                    }
+                    if (libraryPlaylists.isEmpty()) {
+                        item(key = "library-empty") {
+                            Text(
+                                "还没有音乐库歌单，点上方「新建歌单」创建一个吧。",
+                                Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    items(libraryPlaylists, key = { it.id }) { playlist ->
+                        PickerRow(
+                            leading = {
+                                CoverMosaic(
+                                    remember(playlist.trackIds, libraryTrackById) {
+                                        playlist.trackIds.asSequence().mapNotNull(libraryTrackById::get).take(4).toList()
+                                    },
+                                    Modifier.size(48.dp),
+                                    12.dp,
+                                    playlist.id,
+                                )
+                            },
+                            title = playlist.name,
+                            subtitle = "${playlist.trackIds.size} 首",
+                            onClick = {
+                                if (!picker.adding) {
+                                    haptics.click(HapticArea.MENUS)
+                                    onPickLibrary(playlist.id)
+                                }
+                            },
+                        )
+                    }
+                }
+            } else {
+                if (picker.adding) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OlbyineSpinner(Modifier.size(18.dp))
+                        Text(
+                            "正在添加到酷狗歌单…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                picker.message?.takeIf { !picker.adding }?.let { notice ->
+                    Text(
+                        notice,
+                        Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (loading) {
+                    Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) { OlbyineSpinner() }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth(), state = pickState) {
+                        item(key = "new") {
+                            PickerRow(
+                                leading = {
+                                    Box(
+                                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) { StyledIcon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface) }
+                                },
+                                title = "新建歌单",
+                                subtitle = "在酷狗新建自建歌单，并把这首歌放进去",
+                                onClick = { if (!picker.adding) naming = true },
+                            )
+                        }
+                        if (playlists.isEmpty()) {
+                            item(key = "empty") {
+                                Text(
+                                    "还没有自建歌单，点上方「新建歌单」创建一个吧。",
+                                    Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        items(playlists, key = { it.listId.ifBlank { it.id } }) { playlist ->
+                            PickerRow(
+                                leading = {
+                                    UrlImage(
+                                        playlist.coverUrl,
+                                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
+                                    ) {
+                                        Box(
+                                            Modifier.size(48.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            StyledIcon(
+                                                Icons.AutoMirrored.Rounded.QueueMusic,
+                                                null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                },
+                                title = playlist.name,
+                                subtitle = "${playlist.songCount} 首",
+                                onClick = {
+                                    if (!picker.adding) {
+                                        haptics.click(HapticArea.MENUS)
+                                        onPick(playlist)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+        }
+    }
+    if (naming) {
+        NameInputDialog(
+            title = "新建酷狗歌单",
+            label = "歌单名称",
+            initial = "",
+            confirmText = "创建",
+            onDismiss = { naming = false },
+        ) { name ->
+            naming = false
+            onCreate(name)
+        }
+    }
+    if (namingLibrary) {
+        PlaylistNameDialog("新建音乐库歌单", "", { namingLibrary = false }) { name ->
+            namingLibrary = false
+            onCreateLibrary(name)
         }
     }
 }

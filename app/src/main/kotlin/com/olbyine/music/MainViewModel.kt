@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.io.DataInputStream
 import java.io.FileInputStream
@@ -355,6 +356,13 @@ data class KugouSongPickerState(
     val message: String? = null,
 )
 
+/** 播放页「加入歌单」的酷狗自建歌单选择器状态（播放酷狗曲目时展示，选中后加入酷狗云端歌单）。 */
+data class KugouPlaylistPickerState(
+    val track: com.olbyine.music.data.Track,
+    val adding: Boolean = false,
+    val message: String? = null,
+)
+
 /** 酷狗歌单详情「相似歌单」弹层状态（`/playlist/similar`）。 */
 data class KugouSimilarState(
     val sourceId: String,
@@ -416,6 +424,8 @@ data class KugouUiState(
     val ranks: List<com.olbyine.music.data.KugouRank> = emptyList(),
     val ranksLoading: Boolean = false,
     val myPlaylists: List<com.olbyine.music.data.KugouPlaylistBrief> = emptyList(),
+    /** 我的歌单封面兜底：列表接口缺封面时用第一首歌的封面（key 同 [com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf]）。 */
+    val myPlaylistCovers: Map<String, String> = emptyMap(),
     val mineLoading: Boolean = false,
     val mineLoaded: Boolean = false,
     // 歌单 / 榜单详情页
@@ -424,6 +434,8 @@ data class KugouUiState(
     val totalVer: Long = 0L,
     /** 歌单内「添加歌曲」选择器（非空时展示弹层）。 */
     val songPicker: KugouSongPickerState? = null,
+    /** 播放页「加入歌单」的酷狗自建歌单选择器（非空时展示弹层）。 */
+    val playlistPicker: KugouPlaylistPickerState? = null,
     /** 歌单详情「相似歌单」弹层（非空时展示弹层）。 */
     val similar: KugouSimilarState? = null,
 )
@@ -562,6 +574,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var kugouCollectJob: Job? = null
     private var kugouRanksJob: Job? = null
     private var kugouMineJob: Job? = null
+    private var kugouPlaylistCoverJob: Job? = null
     private var kugouCollectionJob: Job? = null
     private var kugouLoginJob: Job? = null
     private var kugouCaptchaJob: Job? = null
@@ -570,6 +583,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var kugouFavoritesJob: Job? = null
     private var kugouMutateJob: Job? = null
     private var kugouPickerJob: Job? = null
+    private var kugouPlaylistPickerJob: Job? = null
     private var kugouSimilarJob: Job? = null
     /** 当前账号「我喜欢」歌单的 listid（写接口用）与歌曲记录 fileid（取消收藏删除用）。 */
     private var kugouFavoriteListId: String? = null
@@ -2091,6 +2105,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             message.value = "没有可播放的歌曲"
             return
         }
+        loadKugouFavorites()
         val favorites = _kugou.value.favoriteHashes
         val queue = playable.map { song -> song.toTrack().copy(favorite = song.hash.lowercase() in favorites) }
         onlineTracks.value = onlineTracks.value + queue.associateBy(Track::id)
@@ -2123,6 +2138,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.kugouListenReporter.discard()
             next = next.copy(
                 myPlaylists = emptyList(),
+                myPlaylistCovers = emptyMap(),
                 mineLoaded = false,
                 mineLoading = false,
                 daily = emptyList(),
@@ -2136,11 +2152,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 collectedIds = emptySet(),
                 totalVer = 0L,
                 songPicker = null,
+                playlistPicker = null,
                 similar = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
             )
             kugouMineJob?.cancel()
+            kugouPlaylistCoverJob?.cancel()
             kugouDailyJob?.cancel()
             kugouCategoriesJob?.cancel()
             kugouDiscoverJob?.cancel()
@@ -2149,6 +2167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouFavoritesJob?.cancel()
             kugouMutateJob?.cancel()
             kugouPickerJob?.cancel()
+            kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
@@ -2158,6 +2177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.kugouListenReporter.discard()
             next = next.copy(
                 myPlaylists = emptyList(),
+                myPlaylistCovers = emptyMap(),
                 mineLoaded = false,
                 daily = emptyList(),
                 favoriteHashes = emptySet(),
@@ -2168,11 +2188,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 collectedIds = emptySet(),
                 totalVer = 0L,
                 songPicker = null,
+                playlistPicker = null,
                 similar = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
             )
             kugouMineJob?.cancel()
+            kugouPlaylistCoverJob?.cancel()
             kugouDailyJob?.cancel()
             kugouCategoriesJob?.cancel()
             kugouDiscoverJob?.cancel()
@@ -2181,6 +2203,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouFavoritesJob?.cancel()
             kugouMutateJob?.cancel()
             kugouPickerJob?.cancel()
+            kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
@@ -2423,6 +2446,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     totalVer = if (page.totalVer > 0L) page.totalVer else _kugou.value.totalVer,
                     collectedIds = merged,
                 )
+                loadKugouPlaylistCoverFallbacks(playlists)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 _kugou.value = _kugou.value.copy(mineLoading = false, mineLoaded = true, message = error.message ?: "读取我的歌单失败")
@@ -2449,7 +2473,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             collection = KugouCollection(
                 title = playlist.name,
                 subtitle = if (playlist.songCount > 0) "${playlist.songCount} 首" else null,
-                coverUrl = playlist.coverUrl,
+                coverUrl = playlist.coverUrl ?: _kugou.value.myPlaylistCovers[key],
                 loading = true,
                 fromMine = true,
                 isFavorites = playlist.isFavorites,
@@ -2623,7 +2647,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             totalVer = if (page.totalVer > 0L) page.totalVer else now.totalVer,
             collectedIds = merged,
         )
+        loadKugouPlaylistCoverFallbacks(page.playlists)
         return page.playlists
+    }
+
+    /**
+     * 「我的歌单」封面兜底：`/user/playlist` 对自建歌单一律不给封面，
+     * 这里对有歌曲但缺封面的歌单拉取第一首歌的封面，结果写入 `myPlaylistCovers`。
+     * 并发上限 4，单个歌单失败静默跳过；登出 / 切号会取消本任务并清空缓存。
+     */
+    private fun loadKugouPlaylistCoverFallbacks(playlists: List<com.olbyine.music.data.KugouPlaylistBrief>) {
+        val now = _kugou.value
+        if (!now.loggedIn || now.loginExpired) return
+        val startUser = now.userid
+        val pending = playlists.filter { playlist ->
+            playlist.coverUrl.isNullOrBlank() && playlist.songCount > 0 &&
+                now.myPlaylistCovers[com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)] == null
+        }
+        if (pending.isEmpty()) return
+        kugouPlaylistCoverJob?.cancel()
+        kugouPlaylistCoverJob = viewModelScope.launch {
+            val semaphore = kotlinx.coroutines.sync.Semaphore(4)
+            coroutineScope {
+                pending.forEach { playlist ->
+                    val key = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+                    launch {
+                        semaphore.withPermit {
+                            val cover = try {
+                                app.kugou.playlistSongs(playlist, page = 1, pageSize = 1)
+                                    .firstOrNull()?.coverUrl?.takeIf { it.isNotBlank() }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Throwable) {
+                                null
+                            } ?: return@withPermit
+                            val cur = _kugou.value
+                            if (cur.userid != startUser || !cur.loggedIn || cur.loginExpired) return@withPermit
+                            _kugou.value = cur.copy(myPlaylistCovers = cur.myPlaylistCovers + (key to cover))
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun ensureKugouTotalVer(): Long {
@@ -2818,6 +2883,105 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _kugou.value = cur.copy(songPicker = cur.songPicker?.copy(adding = false, message = error.message ?: "添加歌曲失败"))
             }
         }
+    }
+
+    /** 打开播放页「加入歌单」选择器：只列酷狗自建歌单，选中后加入酷狗云端歌单。 */
+    fun openKugouPlaylistPicker(track: com.olbyine.music.data.Track) {
+        val current = _kugou.value
+        if (!current.loggedIn || current.loginExpired) {
+            showMessage("请先登录酷狗音乐")
+            return
+        }
+        _kugou.value = current.copy(
+            playlistPicker = KugouPlaylistPickerState(track = track),
+            mineLoading = current.myPlaylists.isEmpty(),
+        )
+        kugouPlaylistPickerJob?.cancel()
+        kugouPlaylistPickerJob = viewModelScope.launch {
+            try {
+                refreshKugouPlaylists()
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val cur = _kugou.value
+                _kugou.value = cur.copy(
+                    mineLoading = false,
+                    playlistPicker = cur.playlistPicker?.copy(message = error.message ?: "读取我的歌单失败"),
+                )
+            }
+        }
+    }
+
+    fun closeKugouPlaylistPicker() {
+        kugouPlaylistPickerJob?.cancel()
+        _kugou.value = _kugou.value.copy(playlistPicker = null)
+    }
+
+    /** 选择器里点一个自建歌单：`/playlist/tracks/add` 把当前酷狗歌曲加入该歌单。 */
+    fun addKugouTrackToPlaylist(playlist: com.olbyine.music.data.KugouPlaylistBrief) {
+        val picker = _kugou.value.playlistPicker ?: return
+        if (picker.adding || playlist.listId.isBlank()) return
+        val song = com.olbyine.music.data.KugouSong.fromTrack(picker.track)
+        _kugou.value = _kugou.value.copy(playlistPicker = picker.copy(adding = true, message = null))
+        viewModelScope.launch {
+            try {
+                app.kugou.addSongsToPlaylist(playlist.listId, listOf(song))
+                val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+                applyKugouSongIntoCollection(playlist.listId, song, fresh?.firstOrNull { it.listId == playlist.listId }?.listVer)
+                _kugou.value = _kugou.value.copy(playlistPicker = null)
+                showMessage("已添加到「${playlist.name}」")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val cur = _kugou.value
+                _kugou.value = cur.copy(
+                    playlistPicker = cur.playlistPicker?.copy(adding = false, message = error.message ?: "添加歌曲失败"),
+                )
+            }
+        }
+    }
+
+    /** 选择器里「新建歌单」：先建酷狗自建歌单，再把当前歌曲放进去。 */
+    fun createKugouPlaylistWithTrack(name: String) {
+        val picker = _kugou.value.playlistPicker ?: return
+        val trimmed = name.trim()
+        if (trimmed.isBlank() || picker.adding) return
+        val song = com.olbyine.music.data.KugouSong.fromTrack(picker.track)
+        _kugou.value = _kugou.value.copy(playlistPicker = picker.copy(adding = true, message = null))
+        viewModelScope.launch {
+            try {
+                val created = app.kugou.createPlaylist(trimmed)
+                val lists = runCatching { refreshKugouPlaylists() }.getOrNull().orEmpty()
+                val target = lists.firstOrNull { it.listId.isNotBlank() && it.listId == created }
+                    ?: lists.firstOrNull { it.name == trimmed && it.canEdit }
+                    ?: throw java.io.IOException("歌单创建成功但未找到，请稍后重试")
+                app.kugou.addSongsToPlaylist(target.listId, listOf(song))
+                val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
+                applyKugouSongIntoCollection(target.listId, song, fresh?.firstOrNull { it.listId == target.listId }?.listVer)
+                _kugou.value = _kugou.value.copy(playlistPicker = null)
+                showMessage("已创建「${target.name}」并添加歌曲")
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val cur = _kugou.value
+                _kugou.value = cur.copy(
+                    playlistPicker = cur.playlistPicker?.copy(adding = false, message = error.message ?: "新建歌单失败"),
+                )
+            }
+        }
+    }
+
+    /** 加歌成功后同步当前打开的歌单详情（若正是目标歌单）以及其 list_ver。 */
+    private fun applyKugouSongIntoCollection(listId: String, song: com.olbyine.music.data.KugouSong, listVer: String?) {
+        val collection = _kugou.value.collection ?: return
+        if (collection.listId != listId) return
+        val already = collection.songs.any { it.hash.equals(song.hash, ignoreCase = true) }
+        val songs = if (already) collection.songs else collection.songs + song
+        _kugou.value = _kugou.value.copy(
+            collection = collection.copy(
+                songs = songs,
+                subtitle = "${songs.size} 首",
+                totalCount = if (already) collection.totalCount else collection.totalCount + 1,
+                listVer = listVer ?: collection.listVer,
+            ),
+        )
     }
 
     /** 从当前自建歌单移除歌曲（多选）：`fileids` 为歌单记录 fileid（缺失时传 hash 兜底）。 */

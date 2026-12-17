@@ -801,7 +801,9 @@ private fun KugouMineTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 UrlImage(
-                    playlist.coverUrl,
+                    playlist.coverUrl ?: state.myPlaylistCovers[
+                        com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+                    ],
                     Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .sharedKugouCover(
