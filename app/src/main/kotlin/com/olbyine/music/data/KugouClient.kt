@@ -723,8 +723,9 @@ class KugouClient(
 
     /**
      * 歌单歌曲：优先用 `listid` 走 `/playlist/track/all/new`（用户私有歌单
-     * `global_collection_id` 可能为空，且订阅版本以 listid 为准），失败回落
-     * `/playlist/track/all`（global_collection_id）。
+     * `global_collection_id` 可能为空，且订阅版本以 listid 为准），失败或为空时
+     * 回落 `/playlist/track/all`。回退 gid 优先用 `list_create_gid`：收藏的歌单
+     * 其 `global_collection_id` 是订阅后的虚拟集合，按它查询歌曲数为 0，必须用原歌单 gid。
      */
     suspend fun playlistSongs(playlist: KugouPlaylistBrief, page: Int = 1, pageSize: Int = 100): List<KugouSong> {
         ensureDevice()
@@ -732,7 +733,9 @@ class KugouClient(
             val songs = playlistSongsByListid(playlist.listId, page, pageSize)
             if (songs.isNotEmpty()) return songs
         }
-        val gid = playlist.globalCollectionId?.takeIf(String::isNotBlank) ?: playlist.id
+        val gid = playlist.listCreateGid?.takeIf(String::isNotBlank)
+            ?: playlist.globalCollectionId?.takeIf(String::isNotBlank)
+            ?: playlist.id
         if (gid.isBlank()) return emptyList()
         return playlistSongsByGlobalId(gid, page, pageSize)
     }
