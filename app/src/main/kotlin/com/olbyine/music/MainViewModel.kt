@@ -389,6 +389,20 @@ data class KugouSimilarState(
     val error: String? = null,
 )
 
+/** 酷狗歌手详情页状态（`/artist/detail` + `/artist/audios`）。 */
+data class KugouArtistUiState(
+    val name: String,
+    val artistId: String? = null,
+    val detail: com.olbyine.music.data.KugouArtistDetail? = null,
+    val songs: List<com.olbyine.music.data.KugouSong> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val loading: Boolean = false,
+    val moreLoading: Boolean = false,
+    val end: Boolean = false,
+    val error: String? = null,
+)
+
 data class KugouUiState(
     val tab: KugouTab = KugouTab.RECOMMEND,
     val query: String = "",
@@ -454,6 +468,8 @@ data class KugouUiState(
     val playlistPicker: KugouPlaylistPickerState? = null,
     /** 歌单详情「相似歌单」弹层（非空时展示弹层）。 */
     val similar: KugouSimilarState? = null,
+    /** 歌手详情页（非空时展示，酷狗曲目点歌手名进入）。 */
+    val artistPage: KugouArtistUiState? = null,
     // 签到日历 / 会员状态（移植自 MD3Music）
     val vipDetail: com.olbyine.music.data.KugouVipDetail? = null,
     /** 当月签到记录（原始月份，UI 负责按当前年月与 svip 过滤）。 */
@@ -614,6 +630,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var kugouPickerJob: Job? = null
     private var kugouPlaylistPickerJob: Job? = null
     private var kugouSimilarJob: Job? = null
+    private var kugouArtistJob: Job? = null
     private var kugouAutoSignInJob: Job? = null
     private var kugouSignInLoadJob: Job? = null
     private var kugouListenClaimJob: Job? = null
@@ -2209,6 +2226,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 songPicker = null,
                 playlistPicker = null,
                 similar = null,
+                artistPage = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
                 // 签到 / 会员状态属于账号数据，登出或过期后清空
@@ -2233,6 +2251,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouPickerJob?.cancel()
             kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
+            kugouArtistJob?.cancel()
             cancelKugouSignInJobs()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
@@ -2255,6 +2274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 songPicker = null,
                 playlistPicker = null,
                 similar = null,
+                artistPage = null,
                 playlistResults = emptyList(),
                 collection = next.collection?.takeIf { !it.fromMine },
                 // 切号：清掉上一个账号的签到 / 会员状态，避免串号
@@ -2279,6 +2299,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kugouPickerJob?.cancel()
             kugouPlaylistPickerJob?.cancel()
             kugouSimilarJob?.cancel()
+            kugouArtistJob?.cancel()
             cancelKugouSignInJobs()
             kugouFavoriteListId = null
             kugouFavoriteFileIds = emptyMap()
@@ -3284,6 +3305,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (error is CancellationException) throw error
                 val cur = _kugou.value
                 _kugou.value = cur.copy(songPicker = cur.songPicker?.copy(adding = false, message = error.message ?: "添加歌曲失败"))
+            }
+        }
+    }
+
+    // ==================== 酷狗歌手详情 ====================
+
+    /** 从播放页歌手名打开酷狗歌手页：优先用 URI 里的 artistId，缺失时按名字搜索。 */
+    fun openKugouArtist(name: String, artistId: String? = null) {
+        val cleanName = name.trim().split(Regex("[、,，/]")).first().trim()
+        if (cleanName.isBlank()) return
+        kugouArtistJob?.cancel()
+        _kugou.value = _kugou.value.copy(
+            artistPage = KugouArtistUiState(name = cleanName, artistId = artistId, loading = true),
+        )
+        kugouArtistJob = viewModelScope.launch {
+            try {
+                val id = artistId ?: app.kugou.searchArtists(cleanName).firstOrNull()?.id
+                if (id.isNullOrBlank()) {
+                    _kugou.value = _kugou.value.copy(
+                        artistPage = KugouArtistUiState(name = cleanName, loading = false, error = "没有在酷狗找到「$cleanName」"),
+                    )
+                    return@launch
+                }
+                val detail = runCatching { app.kugou.artistDetail(id) }.getOrNull()
+                val audios = app.kugou.artistAudios(id, page = 1)
+                val current = _kugou.value.artistPage ?: return@launch
+                _kugou.value = _kugou.value.copy(
+                    artistPage = current.copy(
+                        artistId = id,
+                        name = detail?.name?.takeIf(String::isNotBlank) ?: current.name,
+                        detail = detail,
+                        songs = audios.songs,
+                        total = audios.total,
+                        page = 1,
+                        loading = false,
+                        end = audios.songs.isEmpty() || audios.songs.size < 30,
+                        error = null,
+                    ),
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val current = _kugou.value.artistPage
+                if (current != null) {
+                    _kugou.value = _kugou.value.copy(
+                        artistPage = current.copy(loading = false, error = error.message ?: "加载歌手歌曲失败"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeKugouArtist() {
+        kugouArtistJob?.cancel()
+        _kugou.value = _kugou.value.copy(artistPage = null)
+    }
+
+    fun loadMoreKugouArtistSongs() {
+        val page = _kugou.value.artistPage ?: return
+        val id = page.artistId ?: return
+        if (page.loading || page.moreLoading || page.end) return
+        val next = page.page + 1
+        _kugou.value = _kugou.value.copy(artistPage = page.copy(moreLoading = true))
+        kugouArtistJob = viewModelScope.launch {
+            try {
+                val audios = app.kugou.artistAudios(id, page = next)
+                val current = _kugou.value.artistPage ?: return@launch
+                val seen = current.songs.map { it.hash.lowercase() }.toSet()
+                val merged = current.songs + audios.songs.filter { it.hash.lowercase() !in seen }
+                _kugou.value = _kugou.value.copy(
+                    artistPage = current.copy(
+                        songs = merged,
+                        total = audios.total.takeIf { it > 0 } ?: current.total,
+                        page = next,
+                        moreLoading = false,
+                        end = audios.songs.isEmpty() || audios.songs.size < 30,
+                    ),
+                )
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                val current = _kugou.value.artistPage
+                if (current != null) _kugou.value = _kugou.value.copy(artistPage = current.copy(moreLoading = false))
             }
         }
     }

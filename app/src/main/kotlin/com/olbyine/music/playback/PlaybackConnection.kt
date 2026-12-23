@@ -391,6 +391,7 @@ class PlaybackConnection(context: Context) {
                 if (uri.scheme == "kg") {
                     uri.getQueryParameter("aid")?.let { appendQueryParameter("aid", it) }
                     uri.getQueryParameter("alb")?.let { appendQueryParameter("alb", it) }
+                    uri.getQueryParameter("ar")?.let { appendQueryParameter("ar", it) }
                 }
                 if (quality != null) appendQueryParameter("q", quality)
             }

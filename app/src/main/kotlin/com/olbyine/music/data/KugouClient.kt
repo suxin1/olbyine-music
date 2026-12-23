@@ -161,6 +161,20 @@ class KugouClient(
             }
             return result
         }
+        if (trial == null) {
+            // 已收藏无版权歌曲兜底：ppage_id=356753938（收藏页）可解锁已收藏歌曲的完整音源。
+            // 与 md3Music getSongUrlWithFallback 对齐，必须放在 free_part 试听之前，
+            // 否则试听 URL 会抢先返回 30s 片段。
+            val unlocked = requestPlayUrl(
+                hash, KugouQuality.STANDARD, albumId, albumAudioId,
+                retryOnVerify = true, ppageId = "356753938", verifyRequired = verifyRequired,
+            )
+            if (unlocked != null && unlocked.url.isNotBlank() &&
+                (unlocked.fileSize == 0L || unlocked.fileSize >= TRIAL_FILE_SIZE)
+            ) {
+                return unlocked.copy(isTrial = false)
+            }
+        }
         if (trial == null && !vipTokenPresent) {
             // 未登录 / 无 VIP 凭证：最后才主动要 free_part=1 的试听片段
             val free = requestPlayUrl(
@@ -213,6 +227,7 @@ class KugouClient(
         albumAudioId: String?,
         retryOnVerify: Boolean,
         freePart: Boolean = false,
+        ppageId: String? = null,
         verifyRequired: AtomicBoolean,
     ): KugouPlayUrl? {
         val params = buildMap {
@@ -221,6 +236,7 @@ class KugouClient(
             albumId?.takeIf(String::isNotBlank)?.let { put("album_id", it) }
             albumAudioId?.takeIf(String::isNotBlank)?.let { put("album_audio_id", it) }
             if (freePart) put("free_part", "1")
+            ppageId?.takeIf(String::isNotBlank)?.let { put("ppage_id", it) }
         }
         val json = get("/song/url", params, allowNonOk = true) ?: return null
         val data = extractData(json) ?: return null
@@ -230,9 +246,51 @@ class KugouClient(
             // 设备指纹失效：重新注册后只重试一次，避免死循环
             if (!retryOnVerify) return null
             registerDevice()
-            return requestPlayUrl(hash, quality, albumId, albumAudioId, retryOnVerify = false, freePart = freePart, verifyRequired = verifyRequired)
+            return requestPlayUrl(
+                hash, quality, albumId, albumAudioId,
+                retryOnVerify = false, freePart = freePart, ppageId = ppageId,
+                verifyRequired = verifyRequired,
+            )
         }
         return KugouPlayUrl.fromJson(data, quality)
+    }
+
+    // ==================== 歌手 ====================
+
+    /** 按名字搜索歌手（`/search/artist`）：给播放页歌手入口补齐 artistId。 */
+    suspend fun searchArtists(keyword: String): List<KugouArtistBrief> {
+        if (keyword.isBlank()) return emptyList()
+        ensureDevice()
+        val json = get(
+            "/search/artist",
+            mapOf("keyword" to keyword, "page" to "1", "pagesize" to "10"),
+            allowNonOk = true,
+        ) ?: return emptyList()
+        return KugouArtistBrief.parseList(json)
+    }
+
+    /** 歌手详情（`/artist/detail`）。 */
+    suspend fun artistDetail(artistId: String): KugouArtistDetail? {
+        if (artistId.isBlank()) return null
+        val json = get("/artist/detail", mapOf("id" to artistId), allowNonOk = true) ?: return null
+        val detail = KugouArtistDetail.fromJson(json)
+        return detail.takeIf { it.name.isNotBlank() || it.id.isNotBlank() }
+    }
+
+    /** 歌手单曲（`/artist/audios`，`sort` 为 hot / time）。 */
+    suspend fun artistAudios(
+        artistId: String,
+        page: Int = 1,
+        pagesize: Int = 30,
+        sort: String = "hot",
+    ): KugouArtistAudios {
+        if (artistId.isBlank()) return KugouArtistAudios()
+        val json = get(
+            "/artist/audios",
+            mapOf("id" to artistId, "page" to page.toString(), "pagesize" to pagesize.toString(), "sort" to sort),
+            allowNonOk = true,
+        ) ?: return KugouArtistAudios()
+        return KugouArtistAudios.fromJson(json)
     }
 
     /** 接口返回登录失效（status=2 且 error_code=20018）时标记账号过期。 */

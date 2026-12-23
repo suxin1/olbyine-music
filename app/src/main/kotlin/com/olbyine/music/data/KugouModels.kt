@@ -63,6 +63,8 @@ data class KugouSong(
     val albumAudioId: String? = null,
     val coverUrl: String? = null,
     val privilege: Int = 0,
+    /** 歌手 id（供「歌手详情」页走酷狗 `/artist/detail` + `/artist/audios`）。 */
+    val artistId: String? = null,
     /** 歌单内的记录 id（`/playlist/track/all[/new]` 的 `fileid`），取消收藏时删除接口只认它。 */
     val fileId: String? = null,
 ) {
@@ -74,11 +76,12 @@ data class KugouSong(
 
     val album: String get() = albumName.ifBlank { "未知专辑" }
 
-    /** `kg://song/<hash>?aid=<albumAudioId>&alb=<albumId>&q=<quality>` */
+    /** `kg://song/<hash>?aid=<albumAudioId>&alb=<albumId>&ar=<artistId>&q=<quality>` */
     fun uri(quality: String? = null): String {
         val builder = Uri.Builder().scheme("kg").authority("song").appendPath(hash)
         albumAudioId?.takeIf(String::isNotBlank)?.let { builder.appendQueryParameter("aid", it) }
         albumId?.takeIf(String::isNotBlank)?.let { builder.appendQueryParameter("alb", it) }
+        artistId?.takeIf(String::isNotBlank)?.let { builder.appendQueryParameter("ar", it) }
         quality?.takeIf(String::isNotBlank)?.let { builder.appendQueryParameter("q", it) }
         return builder.build().toString()
     }
@@ -125,6 +128,7 @@ data class KugouSong(
                 durationMs = track.durationMs,
                 albumId = uri?.getQueryParameter("alb"),
                 albumAudioId = uri?.getQueryParameter("aid"),
+                artistId = uri?.getQueryParameter("ar"),
                 coverUrl = track.artworkUrl ?: track.coverPath,
             )
         }
@@ -151,7 +155,7 @@ data class KugouSong(
             return emptyList()
         }
 
-        private fun parseArray(array: JSONArray): List<KugouSong> =
+        internal fun parseArray(array: JSONArray): List<KugouSong> =
             (0 until array.length())
                 .mapNotNull { index -> array.optJSONObject(index)?.let(::fromJson) }
                 .filter { it.hash.isNotBlank() }
@@ -210,12 +214,36 @@ data class KugouSong(
                 albumAudioId = json.str("album_audio_id", "AlbumAudioID", "MixSongID", "mixsongid", "add_mixsongid"),
                 coverUrl = coverOf(raw, json),
                 privilege = json.longOf("privilege").toInt(),
+                artistId = artistIdOf(json),
                 fileId = json.str("fileid", "file_id")
                     ?: raw.optJSONObject("file_info")?.str("fileid", "file_id"),
             )
         }
 
         private val NESTED_KEYS = listOf("album_info", "albuminfo", "audio", "audio_info", "song_info", "base", "rec_song_info")
+
+        /** 与 md3Music `KugouSongDetail.fromJson` 同口径取第一个歌手 id。 */
+        private fun artistIdOf(json: JSONObject): String? {
+            listOf("singerinfo", "Singers", "singers").forEach { key ->
+                val array = json.optJSONArray(key) ?: return@forEach
+                val id = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    .firstNotNullOfOrNull { it.str("id", "singerid", "artist_id", "AuthorID", "singer_id") }
+                if (!id.isNullOrBlank()) return id
+            }
+            return listOf("SingerId", "singerid", "SingerID", "AuthorID", "artist_id", "singer_id", "author_id")
+                .firstNotNullOfOrNull { key ->
+                    when (val value = json.opt(key)) {
+                        is String -> value.takeIf(String::isNotBlank)
+                        is Int -> value.takeIf { it > 0 }?.toString()
+                        is Long -> value.takeIf { it > 0 }?.toString()
+                        is JSONArray -> (0 until value.length()).mapNotNull { value.optStringOrNull(it) }.firstOrNull()
+                        else -> null
+                    }
+                }
+        }
+
+        private fun JSONArray.optStringOrNull(index: Int): String? =
+            opt(index)?.toString()?.takeIf { it.isNotBlank() && it != "null" }
 
         private fun artistOf(json: JSONObject): String? {
             listOf("singerinfo", "Singers", "singers").forEach { key ->

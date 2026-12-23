@@ -1661,7 +1661,7 @@ private fun sortKugouSongs(songs: List<KugouSong>, mode: OnlinePlaylistSort, des
 }
 
 @Composable
-private fun KugouSongRow(
+internal fun KugouSongRow(
     song: KugouSong,
     playing: Boolean,
     favorite: Boolean,

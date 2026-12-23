@@ -358,6 +358,13 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     // 从播放页（含歌手 / 专辑信息页）点进网易云艺人等子页面：播放页会先收起，
     // 一路返回到最后一层时要回到播放页（原来在信息页就回信息页），不能落到主页面上
     var ncmReturn by remember { mutableStateOf<Boolean?>(null) }
+    // 酷狗歌手页：从播放页点歌手名进入时先收起播放页，关闭歌手页后回到播放页（与网易云子页面同一套逻辑）
+    var kugouArtistReturn by remember { mutableStateOf<Boolean?>(null) }
+    val openKugouArtist: (String, String?) -> Unit = { name, id ->
+        kugouArtistReturn = infoVisible
+        viewModel.openKugouArtist(name, id)
+        viewModel.collapseNowPlaying()
+    }
     val pushNcm: (NcmRoute) -> Unit = { route ->
         commentsFor = null
         if (sheet.value >= 0.5f && ncmStack.isEmpty) ncmReturn = infoVisible
@@ -389,6 +396,16 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     }
     // 子页面开着时自己又打开了播放页，或者切了底栏：之后返回就不再自动回播放页
     LaunchedEffect(playerOpen) { if (playerOpen && !ncmStack.isEmpty) ncmReturn = null }
+    val kugouArtistPageOpen = kugouState.artistPage != null
+    LaunchedEffect(kugouArtistPageOpen) {
+        if (kugouArtistPageOpen) return@LaunchedEffect
+        val toInfo = kugouArtistReturn ?: return@LaunchedEffect
+        kugouArtistReturn = null
+        if (state.destination != AppDestination.NOW_PLAYING) {
+            viewModel.navigateTo(AppDestination.NOW_PLAYING)
+            if (toInfo) infoVisible = true
+        }
+    }
     val openArtist: (Long?, String) -> Unit = { id, name -> pushNcm(NcmRoute.Artist(id, name)) }
     val openArtistWith: (Long?, String, List<Pair<Long, String>>) -> Unit = { id, name, co ->
         pushNcm(NcmRoute.Artist(id, name, co.filter { it.second.isNotBlank() && it.first > 0L }))
@@ -542,7 +559,9 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     var dockCollapsed by rememberSaveable { mutableStateOf(false) }
     val overlayMiniMove = remember { androidx.compose.animation.core.Animatable(0f) }
     var overlayHandoff by remember { mutableStateOf(false) }
-    val overlayOnScreen = ncmStack.entries.isNotEmpty() || webDavOpen
+    // 酷狗歌手页同样算「二级页面」：底部 Dock 收起，迷你播放条以悬浮样式显示，和网易云歌手页一致
+    val kugouArtistOpen = kugouState.artistPage != null
+    val overlayOnScreen = ncmStack.entries.isNotEmpty() || webDavOpen || kugouArtistOpen
     val materialStyle = playerState.settings.uiStyle == com.olbyine.music.data.UiStyle.MATERIAL
     val materialDockJoined = materialStyle && !appLayout.tablet
     val webDavDockProgress by animateFloatAsState(
@@ -550,12 +569,17 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
         animationSpec = tween(if (LocalReduceMotion.current) 0 else 260, easing = OlbyineTokens.Motion.easeOut),
         label = "webdav-dock-progress",
     )
+    val kugouArtistDockProgress by animateFloatAsState(
+        targetValue = if (materialDockJoined && kugouArtistOpen) 1f else 0f,
+        animationSpec = tween(if (LocalReduceMotion.current) 0 else 260, easing = OlbyineTokens.Motion.easeOut),
+        label = "kugou-artist-dock-progress",
+    )
     val overlayMiniProgress = if (materialDockJoined) {
         val entry = ncmStack.entries.firstOrNull()
         val pageProgress = entry?.let {
             it.progress.value.coerceIn(0f, 1f) * (1f - it.gesture.coerceIn(0f, 1f))
         } ?: 0f
-        maxOf(pageProgress, webDavDockProgress)
+        maxOf(pageProgress, webDavDockProgress, kugouArtistDockProgress)
     } else overlayMiniMove.value
     val miniDockToggleProgress = if (materialDockJoined) 1f - overlayMiniProgress else 1f
     val overlayMiniSuppress = overlayOnScreen || overlayMiniProgress > 0.002f
@@ -1275,6 +1299,21 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                     },
                     onSaveToPlaylist = { ncmPickerSongs = it },
                 )
+                kugouState.artistPage?.let { artistPage ->
+                    KugouArtistPage(
+                        page = artistPage,
+                        bottomPadding = LocalOverlayMiniInset.current,
+                        currentTrackId = state.currentTrack?.id,
+                        isPlaying = state.playback.isPlaying,
+                        favoriteHashes = kugouState.favoriteHashes,
+                        onBack = viewModel::closeKugouArtist,
+                        onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playKugou(songs, index, shuffle) } },
+                        onToggleFavorite = viewModel::toggleKugouFavorite,
+                        onDownload = { song, level -> viewModel.downloadKugouSong(song, level) },
+                        onComment = viewModel::openKugouComments,
+                        onLoadMore = viewModel::loadMoreKugouArtistSongs,
+                    )
+                }
                 }
                 }
                 val globalMiniTrack = playerState.currentTrack
@@ -1559,6 +1598,10 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                         val isComposer = current.composerNames().any { it.equals(name, ignoreCase = true) }
                                         when {
                                             isComposer -> viewModel.openComposerNamed(name)
+                                            current.id.startsWith("kg:") -> openKugouArtist(
+                                                name,
+                                                com.olbyine.music.data.KugouSong.fromTrack(current).artistId,
+                                            )
                                             current.id.startsWith("ncm:") ->
                                                 appScope.launch { openArtist(viewModel.neteaseArtistIdFor(current, name), name) }
                                             else -> openArtist(null, name)
