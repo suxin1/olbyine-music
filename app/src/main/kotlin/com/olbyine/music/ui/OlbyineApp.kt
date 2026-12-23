@@ -314,6 +314,8 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     var downloadTarget by remember { mutableStateOf<com.olbyine.music.data.NeteaseSong?>(null) }
     var scRevealUser by remember { mutableStateOf<com.olbyine.music.data.ScUser?>(null) }
     var playlistPickerFor by remember { mutableStateOf<Track?>(null) }
+    // 歌单多选「收藏歌单」：与播放页长按喜欢 →「收藏到歌单」共用同一个选择器，只是这次是好几首歌
+    var ncmPickerSongs by remember { mutableStateOf<List<com.olbyine.music.data.NeteaseSong>?>(null) }
     // 与网易云一致：任意入口对酷狗曲目「加入歌单」都走酷狗自建歌单选择器，其余来源仍走 playlistPickerFor 分派。
     val openAddToPlaylist: (Track) -> Unit = { track ->
         if (track.id.startsWith("kg:")) viewModel.openKugouPlaylistPicker(track)
@@ -1033,6 +1035,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                     onLogout = viewModel::logoutKugou,
                                     onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playKugou(songs, index, shuffle) } },
                                     onToggleFavorite = viewModel::toggleKugouFavorite,
+                                    onAddToPlaylist = viewModel::openKugouPlaylistPickerForSongs,
                                     onDownload = { song, level -> viewModel.downloadKugouSong(song, level) },
                                     onOpenComments = viewModel::openKugouComments,
                                     onToggleCollectCurrent = viewModel::toggleKugouCollectCurrent,
@@ -1124,6 +1127,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             revealSongId = onlineReveal?.takeIf { it.provider == "netease" }?.songId,
                             onRevealHandled = viewModel::clearOnlineReveal,
                             pageStack = ncmPlaylistPages,
+                            onSaveToPlaylist = { ncmPickerSongs = it },
                         )
                             }
                             }
@@ -1269,6 +1273,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                         val level = playerState.settings.neteaseDownloadQuality
                         viewModel.downloadNeteaseSong(song, level)
                     },
+                    onSaveToPlaylist = { ncmPickerSongs = it },
                 )
                 }
                 }
@@ -1939,22 +1944,32 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
             },
             onDismiss = { playlistPickerFor = null },
         )
-    } else if (ncmPickId != null) {
+    } else if (ncmPickId != null || ncmPickerSongs != null) {
         val ncmTrack = playlistPickerFor
+        val pickedSongs = ncmPickerSongs.orEmpty()
+        val ncmTracks = if (pickedSongs.isNotEmpty()) pickedSongs.map { it.toTrack() } else listOfNotNull(ncmTrack)
         NeteasePlaylistPicker(
             client = viewModel.neteaseClient,
             libraryPlaylists = state.playlists,
             libraryTracks = state.tracks + state.streamedTracks,
-            onPick = { playlist -> playlistPickerFor = null; viewModel.addNeteaseSongToPlaylist(playlist, ncmPickId) },
+            songCount = pickedSongs.size.coerceAtLeast(1),
+            onPick = { playlist ->
+                playlistPickerFor = null
+                ncmPickerSongs = null
+                if (pickedSongs.isNotEmpty()) viewModel.addNeteaseSongsToPlaylist(playlist, pickedSongs.map { it.id })
+                else ncmPickId?.let { viewModel.addNeteaseSongToPlaylist(playlist, it) }
+            },
             onPickLibrary = { id ->
                 playlistPickerFor = null
-                if (ncmTrack != null) viewModel.addStreamedTrackToLibraryPlaylist(id, ncmTrack)
+                ncmPickerSongs = null
+                viewModel.addStreamedTracksToLibraryPlaylist(id, ncmTracks)
             },
             onCreateLibrary = { name ->
                 playlistPickerFor = null
-                if (ncmTrack != null) viewModel.createLibraryPlaylistWithStreamedTrack(name, ncmTrack)
+                ncmPickerSongs = null
+                viewModel.createLibraryPlaylistWithStreamedTracks(name, ncmTracks)
             },
-            onDismiss = { playlistPickerFor = null },
+            onDismiss = { playlistPickerFor = null; ncmPickerSongs = null },
         )
     } else if (com.olbyine.music.data.LxTrackRouting.favoriteId(playlistPickerFor?.id, playlistPickerFor?.uri) != null) {
         val kwTrack = playlistPickerFor!!
@@ -2030,11 +2045,11 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
             onCreate = viewModel::createKugouPlaylistWithTrack,
             onPickLibrary = { id ->
                 viewModel.closeKugouPlaylistPicker()
-                viewModel.addStreamedTrackToLibraryPlaylist(id, picker.track)
+                viewModel.addStreamedTracksToLibraryPlaylist(id, picker.sourceTracks)
             },
             onCreateLibrary = { name ->
                 viewModel.closeKugouPlaylistPicker()
-                viewModel.createLibraryPlaylistWithStreamedTrack(name, picker.track)
+                viewModel.createLibraryPlaylistWithStreamedTracks(name, picker.sourceTracks)
             },
             onDismiss = viewModel::closeKugouPlaylistPicker,
         )

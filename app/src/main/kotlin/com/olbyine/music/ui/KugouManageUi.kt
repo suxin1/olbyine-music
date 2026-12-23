@@ -411,7 +411,7 @@ internal fun KugouPlaylistPicker(
             )
             Spacer(Modifier.size(6.dp))
             Text(
-                "${picker.track.title} · ${picker.track.artist}",
+                picker.summary,
                 Modifier.padding(horizontal = 22.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -444,7 +444,7 @@ internal fun KugouPlaylistPicker(
                                 ) { StyledIcon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface) }
                             },
                             title = "新建歌单",
-                            subtitle = "在音乐库里新建，并把这首歌放进去",
+                            subtitle = "在音乐库里新建，并把${picker.trackNoun}放进去",
                             onClick = { if (!picker.adding) namingLibrary = true },
                         )
                     }
@@ -518,7 +518,7 @@ internal fun KugouPlaylistPicker(
                                     ) { StyledIcon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface) }
                                 },
                                 title = "新建歌单",
-                                subtitle = "在酷狗新建自建歌单，并把这首歌放进去",
+                                subtitle = "在酷狗新建自建歌单，并把${picker.trackNoun}放进去",
                                 onClick = { if (!picker.adding) naming = true },
                             )
                         }

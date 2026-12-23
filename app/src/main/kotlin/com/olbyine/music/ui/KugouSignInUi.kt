@@ -494,7 +494,7 @@ private fun KugouVipExpiryRow(title: String, active: KugouBusiVip?) {
 }
 
 /** 解析 `yyyy-MM-dd`（或 `yyyy/M/d` 前缀）日期，返回属于指定年月的日号；不匹配返回 null。 */
-private fun parseMonthDay(dayText: String, year: Int, month: Int): Int? {
+internal fun parseMonthDay(dayText: String, year: Int, month: Int): Int? {
     val match = Regex("^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})").find(dayText.trim()) ?: return null
     val y = match.groupValues[1].toIntOrNull() ?: return null
     val m = match.groupValues[2].toIntOrNull() ?: return null

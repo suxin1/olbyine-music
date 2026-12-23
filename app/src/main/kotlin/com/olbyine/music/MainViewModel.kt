@@ -356,12 +356,28 @@ data class KugouSongPickerState(
     val message: String? = null,
 )
 
-/** 播放页「加入歌单」的酷狗自建歌单选择器状态（播放酷狗曲目时展示，选中后加入酷狗云端歌单）。 */
+/** 播放页「加入歌单」/ 歌单多选「收藏歌单」的酷狗自建歌单选择器状态（选中后加入酷狗云端歌单或音乐库歌单）。 */
 data class KugouPlaylistPickerState(
-    val track: com.olbyine.music.data.Track,
+    val track: com.olbyine.music.data.Track? = null,
+    val songs: List<com.olbyine.music.data.KugouSong> = emptyList(),
     val adding: Boolean = false,
     val message: String? = null,
-)
+) {
+    /** 本次要加入酷狗云歌单的歌曲（单曲模式从 [track] 还原）。 */
+    val sourceSongs: List<com.olbyine.music.data.KugouSong>
+        get() = if (songs.isNotEmpty()) songs else track?.let { listOf(com.olbyine.music.data.KugouSong.fromTrack(it)) }.orEmpty()
+
+    /** 本次要加入音乐库歌单的曲目（多选模式从 [songs] 还原）。 */
+    val sourceTracks: List<com.olbyine.music.data.Track>
+        get() = if (track != null) listOf(track) else songs.map { it.toTrack() }
+
+    /** 选择器副标题：单曲显示「曲名 · 艺人」，多选显示首数。 */
+    val summary: String
+        get() = if (songs.isNotEmpty()) "已选 ${songs.size} 首" else track?.let { "${it.title} · ${it.artist}" } ?: ""
+
+    /** 用于新建歌单文案的歌曲指代（单曲 / 多首）。 */
+    val trackNoun: String get() = if (songs.size > 1) "这些歌" else "这首歌"
+}
 
 /** 酷狗歌单详情「相似歌单」弹层状态（`/playlist/similar`）。 */
 data class KugouSimilarState(
@@ -1193,6 +1209,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val playlist = library.createPlaylist(name)
                 library.addStreamedToPlaylist(playlist.id, listOf(track))
+            }.onSuccess { message.value = "已新建歌单「$name」" }
+                .onFailure { message.value = "新建歌单失败：${it.message ?: "未知错误"}" }
+        }
+    }
+
+    fun addStreamedTracksToLibraryPlaylist(playlistId: String, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { library.addStreamedToPlaylist(playlistId, tracks) }
+                .onSuccess { message.value = "已加入音乐库歌单" }
+                .onFailure { message.value = "加入歌单失败：${it.message ?: "未知错误"}" }
+        }
+    }
+
+    fun createLibraryPlaylistWithStreamedTracks(name: String, tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                val playlist = library.createPlaylist(name)
+                library.addStreamedToPlaylist(playlist.id, tracks)
             }.onSuccess { message.value = "已新建歌单「$name」" }
                 .onFailure { message.value = "新建歌单失败：${it.message ?: "未知错误"}" }
         }
@@ -3254,13 +3290,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 打开播放页「加入歌单」选择器：只列酷狗自建歌单，选中后加入酷狗云端歌单。 */
     fun openKugouPlaylistPicker(track: com.olbyine.music.data.Track) {
+        openKugouPlaylistPickerInternal(KugouPlaylistPickerState(track = track))
+    }
+
+    /** 歌单详情多选「收藏歌单」：把选中的多首歌曲加入酷狗自建歌单（或音乐库歌单）。返回是否真的打开了选择器（未登录时只提示不打开）。 */
+    fun openKugouPlaylistPickerForSongs(songs: List<com.olbyine.music.data.KugouSong>): Boolean {
+        val picked = songs.distinctBy { it.hash.lowercase() }
+        if (picked.isEmpty()) return false
+        return openKugouPlaylistPickerInternal(KugouPlaylistPickerState(songs = picked))
+    }
+
+    private fun openKugouPlaylistPickerInternal(state: KugouPlaylistPickerState): Boolean {
         val current = _kugou.value
         if (!current.loggedIn || current.loginExpired) {
             showMessage("请先登录酷狗音乐")
-            return
+            return false
         }
         _kugou.value = current.copy(
-            playlistPicker = KugouPlaylistPickerState(track = track),
+            playlistPicker = state,
             mineLoading = current.myPlaylists.isEmpty(),
         )
         kugouPlaylistPickerJob?.cancel()
@@ -3276,6 +3323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        return true
     }
 
     fun closeKugouPlaylistPicker() {
@@ -3283,19 +3331,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _kugou.value = _kugou.value.copy(playlistPicker = null)
     }
 
-    /** 选择器里点一个自建歌单：`/playlist/tracks/add` 把当前酷狗歌曲加入该歌单。 */
+    /** 选择器里点一个自建歌单：`/playlist/tracks/add` 把当前酷狗歌曲（单曲或多选）加入该歌单。 */
     fun addKugouTrackToPlaylist(playlist: com.olbyine.music.data.KugouPlaylistBrief) {
         val picker = _kugou.value.playlistPicker ?: return
         if (picker.adding || playlist.listId.isBlank()) return
-        val song = com.olbyine.music.data.KugouSong.fromTrack(picker.track)
+        val songs = picker.sourceSongs
+        if (songs.isEmpty()) return
         _kugou.value = _kugou.value.copy(playlistPicker = picker.copy(adding = true, message = null))
         viewModelScope.launch {
             try {
-                app.kugou.addSongsToPlaylist(playlist.listId, listOf(song))
+                app.kugou.addSongsToPlaylist(playlist.listId, songs)
                 val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
-                applyKugouSongIntoCollection(playlist.listId, song, fresh?.firstOrNull { it.listId == playlist.listId }?.listVer)
+                applyKugouSongsIntoCollection(playlist.listId, songs, fresh?.firstOrNull { it.listId == playlist.listId }?.listVer)
                 _kugou.value = _kugou.value.copy(playlistPicker = null)
-                showMessage("已添加到「${playlist.name}」")
+                showMessage(if (songs.size > 1) "已添加 ${songs.size} 首到「${playlist.name}」" else "已添加到「${playlist.name}」")
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val cur = _kugou.value
@@ -3306,12 +3355,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** 选择器里「新建歌单」：先建酷狗自建歌单，再把当前歌曲放进去。 */
+    /** 选择器里「新建歌单」：先建酷狗自建歌单，再把当前歌曲（单曲或多选）放进去。 */
     fun createKugouPlaylistWithTrack(name: String) {
         val picker = _kugou.value.playlistPicker ?: return
         val trimmed = name.trim()
         if (trimmed.isBlank() || picker.adding) return
-        val song = com.olbyine.music.data.KugouSong.fromTrack(picker.track)
+        val songs = picker.sourceSongs
+        if (songs.isEmpty()) return
         _kugou.value = _kugou.value.copy(playlistPicker = picker.copy(adding = true, message = null))
         viewModelScope.launch {
             try {
@@ -3320,11 +3370,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val target = lists.firstOrNull { it.listId.isNotBlank() && it.listId == created }
                     ?: lists.firstOrNull { it.name == trimmed && it.canEdit }
                     ?: throw java.io.IOException("歌单创建成功但未找到，请稍后重试")
-                app.kugou.addSongsToPlaylist(target.listId, listOf(song))
+                app.kugou.addSongsToPlaylist(target.listId, songs)
                 val fresh = runCatching { refreshKugouPlaylists() }.getOrNull()
-                applyKugouSongIntoCollection(target.listId, song, fresh?.firstOrNull { it.listId == target.listId }?.listVer)
+                applyKugouSongsIntoCollection(target.listId, songs, fresh?.firstOrNull { it.listId == target.listId }?.listVer)
                 _kugou.value = _kugou.value.copy(playlistPicker = null)
-                showMessage("已创建「${target.name}」并添加歌曲")
+                showMessage(if (songs.size > 1) "已创建「${target.name}」并添加 ${songs.size} 首" else "已创建「${target.name}」并添加歌曲")
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 val cur = _kugou.value
@@ -3336,16 +3386,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** 加歌成功后同步当前打开的歌单详情（若正是目标歌单）以及其 list_ver。 */
-    private fun applyKugouSongIntoCollection(listId: String, song: com.olbyine.music.data.KugouSong, listVer: String?) {
+    private fun applyKugouSongsIntoCollection(listId: String, added: List<com.olbyine.music.data.KugouSong>, listVer: String?) {
         val collection = _kugou.value.collection ?: return
-        if (collection.listId != listId) return
-        val already = collection.songs.any { it.hash.equals(song.hash, ignoreCase = true) }
-        val songs = if (already) collection.songs else collection.songs + song
+        if (collection.listId != listId || added.isEmpty()) return
+        val existing = collection.songs.map { it.hash.lowercase() }.toSet()
+        val merged = collection.songs + added.filter { it.hash.lowercase() !in existing }
         _kugou.value = _kugou.value.copy(
             collection = collection.copy(
-                songs = songs,
-                subtitle = "${songs.size} 首",
-                totalCount = if (already) collection.totalCount else collection.totalCount + 1,
+                songs = merged,
+                subtitle = "${merged.size} 首",
+                totalCount = (collection.totalCount + (merged.size - collection.songs.size)).coerceAtLeast(merged.size),
                 listVer = listVer ?: collection.listVer,
             ),
         )
@@ -5886,6 +5936,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val added = netease.addToPlaylist(playlist.id, listOf(songId))
                 message.value = if (added) "已收藏到「${playlist.name}」" else "这首歌已经在「${playlist.name}」里了"
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                message.value = error.message ?: "收藏失败"
+            }
+        }
+    }
+
+    /** 歌单多选「收藏歌单」：把选中的多首歌一起加入网易云歌单（与播放页长按喜欢 →「收藏到歌单」同一条通路）。 */
+    fun addNeteaseSongsToPlaylist(playlist: com.olbyine.music.data.NeteasePlaylistSummary, songIds: List<Long>) {
+        val ids = songIds.distinct()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val added = netease.addToPlaylist(playlist.id, ids)
+                message.value = when {
+                    added -> "已收藏 ${ids.size} 首到「${playlist.name}」"
+                    ids.size == 1 -> "这首歌已经在「${playlist.name}」里了"
+                    else -> "这些歌已经在「${playlist.name}」里了"
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 message.value = error.message ?: "收藏失败"

@@ -533,6 +533,9 @@ internal fun <T> PillTabs(
     var settled by remember { mutableStateOf(false) }
     val target = bounds[selectedIndex]
     val edge = with(LocalDensity.current) { 24.dp.toPx() }
+    // 指示器动画单独占一个 effect：横向滚动会被触摸打断（点其它标签时就是这样），
+    // 如果和滚动共用一个协程，滚动被取消会连带把指示器动画也取消掉；而选中项没变时 effect 不会重启，
+    // 指示器就会永远卡在半路。
     LaunchedEffect(selectedIndex, target) {
         val (x, width) = target ?: return@LaunchedEffect
         if (!settled || reduce) {
@@ -543,6 +546,10 @@ internal fun <T> PillTabs(
             launch { indicatorX.animateTo(x, OlbyineMotion.glide) }
             launch { indicatorW.animateTo(width, OlbyineMotion.glide) }
         }
+    }
+    // 把选中的标签滚进可视范围：和指示器动画分开跑，滚动被打断也不影响指示器。
+    LaunchedEffect(selectedIndex, target) {
+        val (x, width) = target ?: return@LaunchedEffect
         val viewport = scroll.viewportSize.toFloat()
         if (viewport > 0f) {
             val start = x - edge
@@ -582,7 +589,11 @@ internal fun <T> PillTabs(
             Box(
                 Modifier
                     .height(36.dp)
-                    .onPlaced { bounds[index] = it.positionInParent().x to it.size.width.toFloat() }
+                    .onPlaced {
+                        val value = it.positionInParent().x to it.size.width.toFloat()
+                        // 滚动时每帧都会重新 place：值没变就不写状态表，否则整条标签栏每帧都要重组一次
+                        if (bounds[index] != value) bounds[index] = value
+                    }
                     .clip(CircleShape)
                     .clickable(role = Role.Tab) { haptics.tick(com.olbyine.music.data.HapticArea.MENUS); onSelect(key) }
                     .padding(horizontal = 16.dp),

@@ -150,6 +150,7 @@ internal fun NeteaseOverlayHost(
     onPauseMusic: () -> Unit = {},
     onPlayNext: (List<NeteaseSong>) -> Unit = {},
     onDownloadSong: (NeteaseSong) -> Unit = {},
+    onSaveToPlaylist: (List<NeteaseSong>) -> Unit = {},
 ) {
     val onPop: () -> Unit = { stack.pop() }
     PageStack(stack, backEnabled = backEnabled && stack.top !is NcmRoute.Web) { route ->
@@ -178,6 +179,7 @@ internal fun NeteaseOverlayHost(
                     client, route.summary, currentTrackId,
                     onBack = onPop, onPush = onPush, onPlay = onPlay,
                     onPlayNext = onPlayNext, onDownloadSong = onDownloadSong,
+                    onSaveToPlaylist = onSaveToPlaylist,
                 )
                 is NcmRoute.People -> NeteasePeopleScreen(client, route.userId, route.name, route.followers, onBack = onPop, onPush = onPush)
                 is NcmRoute.Ranking -> NeteaseRankingScreen(client, route.userId, currentTrackId, onBack = onPop, onPlay = { songs, index -> onPlay(songs, index, false) })
@@ -502,6 +504,8 @@ internal fun NeteaseCollectionScreen(
     onPlay: (List<NeteaseSong>, Int, Boolean) -> Unit,
     onPlayNext: (List<NeteaseSong>) -> Unit = {},
     onDownloadSong: (NeteaseSong) -> Unit = {},
+    /** 多选「收藏歌单」：交给外层打开与播放页长按喜欢 →「收藏到歌单」相同的选择器。 */
+    onSaveToPlaylist: (List<NeteaseSong>) -> Unit = {},
 ) {
     val (loaded, retry) = rememberLoadStream(target.id, target.kind) { client.collectionStream(target) }
     val data = loaded.value
@@ -536,7 +540,6 @@ internal fun NeteaseCollectionScreen(
     var artistChoices by remember(target.id) { mutableStateOf<List<Pair<Long, String>>?>(null) }
     var selecting by remember(target.id) { mutableStateOf(false) }
     val chosen = remember(target.id) { mutableStateListOf<Long>() }
-    var savePicker by remember(target.id) { mutableStateOf(false) }
     var unsaveConfirm by remember(target.id) { mutableStateOf(false) }
     var removeConfirm by remember(target.id) { mutableStateOf(false) }
     var coverPreview by remember(target.id) { mutableStateOf<CoverPreviewRequest?>(null) }
@@ -827,7 +830,14 @@ internal fun NeteaseCollectionScreen(
                 val picked = songs.filter { it.id in chosen }
                 if (picked.isNotEmpty()) { onPlayNext(picked); selecting = false; chosen.clear() }
             },
-            onSave = { if (chosen.isNotEmpty()) savePicker = true },
+            onSave = {
+                val picked = songs.filter { it.id in chosen }
+                if (picked.isNotEmpty()) {
+                    onSaveToPlaylist(picked)
+                    selecting = false
+                    chosen.clear()
+                }
+            },
             onDownload = {
                 val picked = songs.filter { it.id in chosen }
                 if (downloadMany != null) downloadMany(picked) else picked.forEach(onDownloadSong)
@@ -894,37 +904,6 @@ internal fun NeteaseCollectionScreen(
         onMessage = { msg -> android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() },
         saveToGallery = { ctx, bmp, name -> ShareCard.save(ctx, bmp, name) },
     )
-    if (savePicker) {
-        val (lists, _) = rememberLoad(Unit) { client.playlists() }
-        GlassBottomSheet(onDismissRequest = { savePicker = false }, protectContentScroll = true) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Text("收藏到歌单", Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            lists.value.orEmpty().filter { it.own || true }.forEach { playlist ->
-                PickerRow(
-                    leading = {
-                        UrlImage(playlist.coverUrl, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))) {
-                            Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = .08f)))
-                        }
-                    },
-                    title = playlist.name,
-                    subtitle = "${playlist.trackCount} 首",
-                    onClick = {
-                        savePicker = false
-                        val ids = songs.filter { it.id in chosen }.map { it.id }
-                        scope.launch {
-                            runCatching { client.addToPlaylist(playlist.id, ids) }
-                                .onSuccess { android.widget.Toast.makeText(context, "已加入「${playlist.name}」", android.widget.Toast.LENGTH_SHORT).show() }
-                                .onFailure { android.widget.Toast.makeText(context, it.message ?: "收藏失败", android.widget.Toast.LENGTH_SHORT).show() }
-                            selecting = false
-                            chosen.clear()
-                        }
-                    },
-                )
-            }
-            Spacer(Modifier.navigationBarsPadding().height(12.dp))
-            }
-        }
-    }
 }
 
 @Composable

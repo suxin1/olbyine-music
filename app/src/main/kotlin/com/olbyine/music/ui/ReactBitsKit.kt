@@ -292,6 +292,8 @@ internal fun SongCopyMenu(
     album: String,
     albumId: Long = 0,
     coverUrl: String? = null,
+    /** 传入后菜单顶部显示「收藏」项，点击会打开与喜欢按钮长按相同的操作菜单。 */
+    onOpenFavoriteMenu: (() -> Unit)? = null,
 ) {
     val push = LocalNcmPush.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -305,6 +307,9 @@ internal fun SongCopyMenu(
         android.widget.Toast.makeText(context, "已复制$label", android.widget.Toast.LENGTH_SHORT).show()
     }
     OlbyineDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onOpenFavoriteMenu != null) {
+            GlassMenuItem("收藏", { onDismiss(); onOpenFavoriteMenu() }, icon = Icons.Rounded.FavoriteBorder)
+        }
         GlassMenuItem("复制歌曲名", { onDismiss(); copy("歌曲名", title) }, icon = Icons.Rounded.ContentCopy)
         GlassMenuItem("复制艺人名", { onDismiss(); copy("艺人名", artist) }, icon = Icons.Rounded.Person)
         GlassMenuItem("复制专辑名", { onDismiss(); copy("专辑名", album) }, icon = Icons.Rounded.Album)
@@ -336,9 +341,18 @@ internal fun HeartWithMenu(
     onOpenAlbum: (() -> Unit)? = null,
     onDownload: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    /** 为 true 时由外部请求打开操作菜单（与长按喜欢按钮弹出的菜单一致）。 */
+    openMenu: Boolean = false,
+    onOpenMenuHandled: () -> Unit = {},
 ) {
     val actions = LocalTrackActions.current
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(openMenu, actions) {
+        if (openMenu) {
+            if (actions != null && showQueueActions) open = true
+            onOpenMenuHandled()
+        }
+    }
     var choosingArtist by remember { mutableStateOf<List<Pair<Long, String>>?>(null) }
     var hoveredId by remember { mutableStateOf<String?>(null) }
     val itemRects = remember { mutableStateMapOf<String, Rect>() }

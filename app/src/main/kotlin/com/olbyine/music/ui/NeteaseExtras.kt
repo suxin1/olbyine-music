@@ -70,6 +70,8 @@ internal fun NeteasePlaylistPicker(
     client: NeteaseClient,
     libraryPlaylists: List<com.olbyine.music.data.Playlist>,
     libraryTracks: List<com.olbyine.music.data.Track> = emptyList(),
+    /** 本次要加入的歌曲数：多选「收藏歌单」时大于 1，只影响新建歌单的文案。 */
+    songCount: Int = 1,
     onPick: (NeteasePlaylistSummary) -> Unit,
     onPickLibrary: (String) -> Unit,
     onCreateLibrary: (String) -> Unit,
@@ -143,7 +145,7 @@ internal fun NeteasePlaylistPicker(
                                 ) { StyledIcon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.onSurface) }
                             },
                             title = "新建歌单",
-                            subtitle = "在音乐库里新建，并把这首歌放进去",
+                            subtitle = "在音乐库里新建，并把${if (songCount > 1) "这些歌" else "这首歌"}放进去",
                             onClick = { namingLibrary = true },
                         )
                     }

@@ -36,8 +36,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -53,6 +59,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FilterList
@@ -157,6 +165,7 @@ internal fun KugouScreen(
     onLogout: () -> Unit,
     onPlay: (List<KugouSong>, Int, Boolean) -> Unit,
     onToggleFavorite: (KugouSong) -> Unit,
+    onAddToPlaylist: (List<KugouSong>) -> Boolean,
     onDownload: (KugouSong, String) -> Unit,
     onOpenComments: (KugouSong) -> Unit,
     onToggleCollectCurrent: () -> Unit,
@@ -264,6 +273,7 @@ internal fun KugouScreen(
                         onClose = onCloseCollection,
                         onPlay = onPlay,
                         onToggleFavorite = onToggleFavorite.takeIf { state.loggedIn && !state.loginExpired },
+                        onAddToPlaylist = onAddToPlaylist,
                         onDownload = onDownload,
                         onComment = onOpenComments,
                         onToggleCollect = onToggleCollectCurrent.takeIf {
@@ -728,6 +738,15 @@ private fun KugouRankTab(
     }
 }
 
+private val KugouBlue = Color(0xFF2CA2F9)
+private val KugouBlueDeep = Color(0xFF1668D6)
+
+/**
+ * 酷狗「我的」页：布局对齐网易云 [NeteaseMine]——
+ * 账号卡片（头像 / 昵称 / VIP / 歌单数 / 刷新 / 退出登录 + 统计行 + 快捷入口）→ 会员卡片 →
+ * 「我喜欢的音乐」大卡片 → 「创建的歌单」「收藏的歌单」两个网格分区（超过 9 个可展开）。
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun KugouMineTab(
     state: KugouUiState,
@@ -741,162 +760,312 @@ private fun KugouMineTab(
     onOpenSignInCalendar: () -> Unit,
 ) {
     if (!state.loggedIn || state.loginExpired) {
-        KugouLoginPrompt(
-            title = "登录酷狗音乐",
-            description = if (state.loginExpired) "登录已过期，请重新登录以查看你的歌单。" else "登录后可查看你的歌单与收藏。登录凭据只保存在本机。",
+        KugouMineLoginCard(
             expired = state.loginExpired,
             onLogin = onStartLogin,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
         )
         return
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp),
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UrlImage(
-                    state.avatarUrl,
-                    Modifier.size(52.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        state.nickname?.takeIf(String::isNotBlank) ?: "酷狗用户",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (state.vip) "VIP 账号" else "已登录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    val favorites = state.myPlaylists.firstOrNull { it.isFavorites }
+    val own = state.myPlaylists.filter { !it.isCollected && !it.isFavorites }
+    val saved = state.myPlaylists.filter { it.isCollected }
+    val likedCount = maxOf(state.favoriteHashes.size, favorites?.songCount ?: 0)
+    val today = java.time.LocalDate.now()
+    val signedDays = remember(state.signInRecords, state.localSignedDays, today.year, today.monthValue) {
+        buildSet {
+            // 与签到日历页同口径：只算概念版(svip)签到记录，再合并本地兜底日期
+            state.signInRecords.forEach { record ->
+                if (record.vipType.equals("svip", ignoreCase = true)) {
+                    parseMonthDay(record.day, today.year, today.monthValue)?.let { add(it) }
                 }
-                PillButton("退出", onLogout, style = PillStyle.OUTLINED, height = 34.dp, horizontalPadding = 14.dp)
+            }
+            state.localSignedDays.forEach { key -> parseMonthDay(key, today.year, today.monthValue)?.let { add(it) } }
+        }.size
+    }
+    var ownExpanded by rememberSaveable { mutableStateOf(false) }
+    var savedExpanded by rememberSaveable { mutableStateOf(false) }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(150.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottomPadding + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "mine-account") {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = .78f))
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UrlImage(
+                        state.avatarUrl,
+                        Modifier.size(52.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                state.nickname?.takeIf(String::isNotBlank) ?: "酷狗用户",
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (state.vip) {
+                                Spacer(Modifier.width(6.dp))
+                                Badge("VIP", color = KugouBlue, filled = true)
+                            }
+                        }
+                        Text(
+                            "${state.myPlaylists.size} 个歌单",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    GhostIconButton(
+                        Icons.Rounded.Refresh,
+                        "刷新",
+                        { onLoadMine(true) },
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        enabled = !state.mineLoading,
+                    )
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).pressable(label = "退出登录", onClick = onLogout),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconSwap(Icons.AutoMirrored.Rounded.Logout, "退出登录", 24.dp, MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .04f))
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MineStatCell(own.size.toString(), "创建", Modifier.weight(1f))
+                    MineStatCell(saved.size.toString(), "收藏", Modifier.weight(1f))
+                    MineStatCell(likedCount.takeIf { it > 0 }?.toString(), "喜欢", Modifier.weight(1f))
+                    MineStatCell(signedDays.takeIf { it > 0 }?.toString(), "本月签到", Modifier.weight(1f))
+                }
+                KugouMineShortcuts(
+                    onCreate = onCreate,
+                    onOpenManager = onOpenManager,
+                    onOpenSignInCalendar = onOpenSignInCalendar,
+                )
             }
         }
-        item(key = "mine-vip-card") {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "mine-vip-card") {
             KugouVipCard(
                 state = state,
                 onOpenCalendar = onOpenSignInCalendar,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        state.message?.let { message ->
+            item(span = { GridItemSpan(maxLineSpan) }, key = "mine-message") {
                 Text(
-                    "我的歌单" + if (state.myPlaylists.isNotEmpty()) "（${state.myPlaylists.size}）" else "",
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
+                    message,
+                    Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
-                GhostIconButton(Icons.Rounded.Add, "新建歌单", onCreate, size = 38.dp, iconSize = 20.dp)
-                GhostIconButton(Icons.Rounded.Tune, "歌单管理", onOpenManager, size = 38.dp, iconSize = 20.dp)
-                IconButton(onClick = { onLoadMine(true) }, enabled = !state.mineLoading) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+            }
+        }
+        if (state.mineLoading && state.myPlaylists.isEmpty()) skeletonCards(6)
+        if (favorites != null) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "mine-liked") {
+                MotionItem { KugouMineLikedCard(likedCount) { onOpenPlaylist(favorites) } }
+            }
+        }
+        if (own.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "mine-own-title") {
+                Overline("创建的歌单", Modifier.padding(start = 6.dp, top = 14.dp, bottom = 2.dp))
+            }
+            val shown = if (ownExpanded) own else own.take(9)
+            gridItemsIndexed(shown, key = { index, playlist -> "own-$index-${com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)}" }) { _, playlist ->
+                MotionItem { KugouMinePlaylistTile(playlist, state.myPlaylistCovers) { onOpenPlaylist(playlist) } }
+            }
+            if (own.size > 9) {
+                item(key = "mine-own-more") {
+                    MotionItem {
+                        MoreTile(if (ownExpanded) "收起" else "显示更多", if (ownExpanded) 0 else own.size - 9, ownExpanded) {
+                            ownExpanded = !ownExpanded
+                        }
+                    }
                 }
             }
         }
-        if (state.message != null) {
-            item {
-                Text(
-                    state.message,
-                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (saved.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "mine-saved-title") {
+                Overline("收藏的歌单", Modifier.padding(start = 6.dp, top = 14.dp, bottom = 2.dp))
             }
-        }
-        if (state.mineLoading && state.myPlaylists.isEmpty()) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { OlbyineSpinner() }
+            val shown = if (savedExpanded) saved else saved.take(9)
+            gridItemsIndexed(shown, key = { index, playlist -> "saved-$index-${com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)}" }) { _, playlist ->
+                MotionItem { KugouMinePlaylistTile(playlist, state.myPlaylistCovers) { onOpenPlaylist(playlist) } }
+            }
+            if (saved.size > 9) {
+                item(key = "mine-saved-more") {
+                    MotionItem {
+                        MoreTile(if (savedExpanded) "收起" else "显示更多", if (savedExpanded) 0 else saved.size - 9, savedExpanded) {
+                            savedExpanded = !savedExpanded
+                        }
+                    }
+                }
             }
         }
         if (!state.mineLoading && state.mineLoaded && state.myPlaylists.isEmpty() && state.message == null) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "mine-empty") {
                 Text(
                     "这个账号还没有歌单。",
-                    Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+                    Modifier.padding(horizontal = 6.dp, vertical = 16.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-        val ownPlaylists = state.myPlaylists.filter { !it.isCollected }
-        val savedPlaylists = state.myPlaylists.filter { it.isCollected }
-        if (ownPlaylists.isNotEmpty()) {
-            item(key = "mine-own-title") {
-                Overline("创建的歌单（${ownPlaylists.size}）", Modifier.padding(start = 8.dp, top = 6.dp, bottom = 2.dp))
-            }
-            itemsIndexed(ownPlaylists, key = { index, playlist -> "own-$index-${playlist.listId.ifBlank { playlist.id }}" }) { _, playlist ->
-                KugouMinePlaylistRow(playlist, state.myPlaylistCovers, onOpenPlaylist)
-            }
-        }
-        if (savedPlaylists.isNotEmpty()) {
-            item(key = "mine-saved-title") {
-                Overline("收藏的歌单（${savedPlaylists.size}）", Modifier.padding(start = 8.dp, top = 14.dp, bottom = 2.dp))
-            }
-            itemsIndexed(savedPlaylists, key = { index, playlist -> "saved-$index-${playlist.listId.ifBlank { playlist.id }}" }) { _, playlist ->
-                KugouMinePlaylistRow(playlist, state.myPlaylistCovers, onOpenPlaylist)
             }
         }
     }
 }
 
+/** 快捷入口行：对齐网易云 [NeteaseMineShortcuts] 的排布（图标 + 文案的等分方块）。 */
 @Composable
-private fun KugouMinePlaylistRow(
-    playlist: com.olbyine.music.data.KugouPlaylistBrief,
-    covers: Map<String, String>,
-    onOpenPlaylist: (com.olbyine.music.data.KugouPlaylistBrief) -> Unit,
+private fun KugouMineShortcuts(
+    onCreate: () -> Unit,
+    onOpenManager: () -> Unit,
+    onOpenSignInCalendar: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
+    Row(modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple("新建歌单", Icons.Rounded.Add, onCreate),
+            Triple("歌单管理", Icons.Rounded.Tune, onOpenManager),
+            Triple("签到日历", Icons.Rounded.EventAvailable, onOpenSignInCalendar),
+        ).forEach { (label, icon, action) ->
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .05f))
+                    .pressable(label = label) {
+                        haptics.light(HapticArea.MENUS)
+                        action()
+                    }
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.size(5.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 「我喜欢的音乐」大卡片：对齐网易云 [LikedCard]。 */
+@Composable
+private fun KugouMineLikedCard(count: Int, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onOpenPlaylist(playlist) }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFFFF4D6D), Color(0xFFB72A6F))))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        UrlImage(
-            playlist.coverUrl ?: covers[com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)],
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .sharedKugouCover(
-                    com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist),
-                    RoundedCornerShape(14.dp),
-                ),
-        )
-        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = .18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            StyledIcon(Icons.Rounded.Favorite, null, Modifier.size(32.dp), tint = Color.White)
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
+            Text("我喜欢的音乐", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("$count 首", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .85f))
+        }
+        Box(Modifier.size(44.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            StyledIcon(Icons.Rounded.PlayArrow, "打开", tint = Color(0xFFD7335F))
+        }
+    }
+}
+
+/** 歌单方块：对齐网易云 [PlaylistTile]（方形封面 + 名称 + 首数 / 创建者）。 */
+@Composable
+private fun KugouMinePlaylistTile(
+    playlist: KugouPlaylistBrief,
+    covers: Map<String, String>,
+    onClick: () -> Unit,
+) {
+    val key = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(6.dp)) {
+        UrlImage(
+            playlist.coverUrl ?: covers[key],
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .sharedKugouCover(key, RoundedCornerShape(16.dp)),
+        )
+        Text(
+            playlist.name,
+            Modifier.padding(start = 2.dp, top = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(
+                playlist.songCount.takeIf { it > 0 }?.let { "$it 首" },
+                playlist.creator?.takeIf(String::isNotBlank),
+            ).joinToString(" · ").ifBlank { "歌单" },
+            Modifier.padding(start = 2.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 未登录卡片：对齐网易云 [LoginCard] 的排布，配色换成酷狗蓝。 */
+@Composable
+private fun KugouMineLoginCard(expired: Boolean, onLogin: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(KugouBlue.copy(alpha = .9f), KugouBlueDeep)))
+            .padding(22.dp),
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = .18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            StyledIcon(Icons.Rounded.Cloud, null, Modifier.size(30.dp), tint = Color.White)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            if (expired) "重新登录酷狗音乐" else "登录酷狗音乐",
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (expired) "登录已过期，请重新登录以查看你的歌单与收藏。登录凭据只保存在本机，只发送给酷狗。"
+            else "登录后可以查看你创建和收藏的歌单、「我喜欢」，红心会同步回酷狗。能播放什么由酷狗按你的账号决定（会员歌曲需要会员）。登录凭据只保存在本机，只发送给酷狗。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = .86f),
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier.height(44.dp).clip(CircleShape).background(Color.White).clickable(onClick = onLogin).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                playlist.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                listOfNotNull(
-                    playlist.songCount.takeIf { it > 0 }?.let { "$it 首" },
-                    playlist.description?.takeIf { it.isNotBlank() }?.take(30),
-                ).joinToString(" · ").ifBlank { "歌单" },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                if (expired) "重新登录" else "登录",
+                style = MaterialTheme.typography.labelLarge,
+                color = KugouBlueDeep,
+                fontWeight = FontWeight.SemiBold,
             )
         }
-        Icon(
-            Icons.AutoMirrored.Rounded.ArrowForwardIos,
-            null,
-            Modifier.size(14.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -937,6 +1106,7 @@ private fun KugouCollectionPage(
     onClose: () -> Unit,
     onPlay: (List<KugouSong>, Int, Boolean) -> Unit,
     onToggleFavorite: ((KugouSong) -> Unit)?,
+    onAddToPlaylist: ((List<KugouSong>) -> Boolean)?,
     onDownload: (KugouSong, String) -> Unit,
     onComment: (KugouSong) -> Unit,
     onToggleCollect: (() -> Unit)?,
@@ -965,6 +1135,9 @@ private fun KugouCollectionPage(
         PlaylistFilterSheet(pool, songFilter, onPick = { songFilter = it; filterSheet = false }, onDismiss = { filterSheet = false })
     }
     var selecting by remember(pageKey) { mutableStateOf(false) }
+    var copySong by remember(pageKey) { mutableStateOf<KugouSong?>(null) }
+    // 长按菜单「收藏」请求打开喜欢按钮的操作菜单（多选 / 收藏到歌单 / 下一首播放等）
+    var heartMenuSong by remember(pageKey) { mutableStateOf<KugouSong?>(null) }
     var moreMenu by remember(pageKey) { mutableStateOf(false) }
     var editDialog by remember(pageKey) { mutableStateOf(false) }
     var deleteConfirm by remember(pageKey) { mutableStateOf(false) }
@@ -1256,11 +1429,27 @@ private fun KugouCollectionPage(
                                     play(index, false)
                                 }
                             },
-                            onLongClick = null,
+                            onLongClick = { copySong = song },
                         )
                         .padding(start = 6.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (copySong?.hash == song.hash) {
+                        SongCopyMenu(
+                            expanded = true,
+                            onDismiss = { copySong = null },
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.album,
+                            coverUrl = song.coverUrl,
+                            onOpenFavoriteMenu = onToggleFavorite?.let {
+                                {
+                                    copySong = null
+                                    heartMenuSong = song
+                                }
+                            },
+                        )
+                    }
                     Box(Modifier.size(48.dp)) {
                         UrlImage(
                             song.coverUrl,
@@ -1341,6 +1530,10 @@ private fun KugouCollectionPage(
                             iconSize = 20.dp,
                             minSize = 40.dp,
                             onDownload = { onDownload(song, currentQuality) },
+                            openMenu = heartMenuSong?.hash == song.hash,
+                            onOpenMenuHandled = {
+                                if (heartMenuSong?.hash == song.hash) heartMenuSong = null
+                            },
                         )
                     }
                 }
@@ -1389,10 +1582,10 @@ private fun KugouCollectionPage(
                     selecting = false; chosen.clear()
                 },
                 onSave = {
-                    val picked = songs.filter { it.hash.lowercase() in chosen && it.hash.lowercase() !in favoriteHashes }
-                    val toggle = onToggleFavorite
-                    if (toggle != null && picked.isNotEmpty()) picked.forEach { toggle(it) }
-                    selecting = false; chosen.clear()
+                    val picked = songs.filter { it.hash.lowercase() in chosen }
+                    val add = onAddToPlaylist
+                    val opened = add != null && picked.isNotEmpty() && add(picked)
+                    if (opened) { selecting = false; chosen.clear() }
                 },
                 onDownload = {
                     val picked = songs.filter { it.hash.lowercase() in chosen }
@@ -1478,14 +1671,33 @@ private fun KugouSongRow(
     onClick: () -> Unit,
 ) {
     var downloadMenu by remember { mutableStateOf(false) }
+    var copySong by remember(song.hash) { mutableStateOf(false) }
+    var heartMenuRequested by remember(song.hash) { mutableStateOf(false) }
+    val currentQuality = LocalKugouQuality.current?.first ?: KugouQuality.HIGH
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = { copySong = true })
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (copySong) {
+            SongCopyMenu(
+                expanded = true,
+                onDismiss = { copySong = false },
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                coverUrl = song.coverUrl,
+                onOpenFavoriteMenu = onToggleFavorite?.let {
+                    {
+                        copySong = false
+                        heartMenuRequested = true
+                    }
+                },
+            )
+        }
         UrlImage(
             song.coverUrl,
             Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
@@ -1518,14 +1730,18 @@ private fun KugouSongRow(
             )
         }
         if (onToggleFavorite != null) {
-            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (favorite) "取消收藏" else "收藏到我喜欢",
-                    modifier = Modifier.size(20.dp),
-                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            HeartWithMenu(
+                track = { song.toTrack() },
+                liked = favorite,
+                onToggle = onToggleFavorite,
+                likedColor = Color(0xFFFF4D6D),
+                idleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconSize = 20.dp,
+                minSize = 40.dp,
+                onDownload = { onDownload(song, currentQuality) },
+                openMenu = heartMenuRequested,
+                onOpenMenuHandled = { heartMenuRequested = false },
+            )
         }
         IconButton(onClick = { onComment(song) }, modifier = Modifier.size(40.dp)) {
             Icon(
