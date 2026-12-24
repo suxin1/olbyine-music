@@ -1147,7 +1147,7 @@ private fun OnlineSettingsPage(state: MainUiState, viewModel: MainViewModel, onE
         val prefsContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
         remember(prefsContext) { NeteaseTabPrefs.load(prefsContext) }
         ChoiceRow(
-            Icons.Rounded.ViewCarousel, "首页顶栏", "始终显示；滑动时显示（停下约 1.5 秒后自动收起，回到顶部时一直显示）；上滑隐藏、下滑显示",
+            Icons.Rounded.ViewCarousel, "首页顶栏", "网易云 / 酷狗首页通用：始终显示；滑动时显示（停下约 1.5 秒后自动收起，回到顶部时一直显示）；上滑隐藏、下滑显示",
             NeteaseTabPrefs.HeaderModes, NeteaseTabPrefs.headerMode,
         ) { NeteaseTabPrefs.setHeaderMode(prefsContext, it) }
         GroupDivider()

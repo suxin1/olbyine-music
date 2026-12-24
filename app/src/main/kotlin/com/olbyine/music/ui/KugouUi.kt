@@ -101,9 +101,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -309,96 +314,170 @@ internal fun KugouScreen(
                         }
                     }
 
-                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        // 顶栏保留「酷狗音乐」标题与音源切换按钮；按钮旁不再显示账号头像 / 昵称
-                        Row(
-                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "酷狗音乐",
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                            )
-                            LocalStreamingSwitch.current?.invoke()
+                    // 顶栏浮在内容上：内容滚到顶栏下面时逐级变模糊，并跟网易云首页一样随滑动收起 / 弹出
+                    val contentSource = rememberBackdropSource()
+                    val density = LocalDensity.current
+                    var headerPx by remember { mutableStateOf(0) }
+                    val headerHeight = with(density) { headerPx.toDp() }
+                    val colors = MaterialTheme.colorScheme
+                    val dark = colors.background.luminance() < .5f
+                    val headerTint = colors.background.copy(alpha = if (LocalPageBackdrop.current) (if (dark) .52f else .58f) else (if (dark) .80f else .84f))
+                    val headerPrefsContext = LocalContext.current.applicationContext
+                    remember(headerPrefsContext) { NeteaseTabPrefs.load(headerPrefsContext) }
+                    val headerMode = NeteaseTabPrefs.headerMode
+                    var headerWanted by remember { mutableStateOf(true) }
+                    var lastScrollAt by remember { mutableStateOf(0L) }
+                    val scrolledFromTop = remember { floatArrayOf(0f) }
+                    LaunchedEffect(state.tab) {
+                        scrolledFromTop[0] = 0f
+                        headerWanted = true
+                    }
+                    LaunchedEffect(headerMode, lastScrollAt) {
+                        if (headerMode != "scroll") {
+                            if (headerMode == "always") headerWanted = true
+                            return@LaunchedEffect
                         }
-                        if (state.loginExpired) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable(onClick = onStartLogin).padding(horizontal = 20.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "酷狗登录已过期，点此重新登录",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
+                        if (lastScrollAt == 0L) return@LaunchedEffect
+                        headerWanted = true
+                        kotlinx.coroutines.delay(1_500L)
+                        if (scrolledFromTop[0] < -4f) headerWanted = false
+                    }
+                    val headerScroll = remember(headerMode) {
+                        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                            override fun onPostScroll(
+                                consumed: androidx.compose.ui.geometry.Offset,
+                                available: androidx.compose.ui.geometry.Offset,
+                                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                            ): androidx.compose.ui.geometry.Offset {
+                                scrolledFromTop[0] = if (available.y > 0f) 0f else (scrolledFromTop[0] + consumed.y).coerceAtMost(0f)
+                                when (headerMode) {
+                                    "scroll" -> if (consumed.y != 0f) lastScrollAt = android.os.SystemClock.uptimeMillis()
+                                    "direction" -> when {
+                                        scrolledFromTop[0] > -4f -> headerWanted = true
+                                        consumed.y < -6f -> headerWanted = false
+                                        consumed.y > 6f -> headerWanted = true
+                                    }
+                                }
+                                return androidx.compose.ui.geometry.Offset.Zero
                             }
                         }
-                        PillTabs(
-                            KugouTab.entries.map { it to it.label },
-                            state.tab,
-                            onSelectTab,
-                            Modifier.padding(bottom = 10.dp),
-                        )
+                    }
+                    val headerShown by animateFloatAsState(
+                        if (headerMode == "always" || headerWanted) 1f else 0f,
+                        tween(280, easing = OlbyineTokens.Motion.easeInOut),
+                        label = "kugou-header",
+                    )
+                    Box(Modifier.fillMaxSize().nestedScroll(headerScroll)) {
                         AnimatedContent(
                             targetState = state.tab,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.fillMaxSize().backdropSource(contentSource),
                             transitionSpec = {
                                 fadeIn(tween(150, easing = OlbyineTokens.Motion.easeOut)) togetherWith
                                     fadeOut(tween(90, easing = OlbyineTokens.Motion.easeOut))
                             },
                             label = "kugou-tab",
                         ) { tab ->
-                            val canFavorite = state.loggedIn && !state.loginExpired
-                            when (tab) {
-                                KugouTab.SEARCH -> KugouSearchTab(
-                                    state = state,
-                                    bottomPadding = bottomPadding,
-                                    currentTrackId = currentTrackId,
-                                    isPlaying = isPlaying,
-                                    onSearch = onSearch,
-                                    onOpenPlaylist = onOpenPlaylist,
-                                    onPlay = onPlay,
-                                    onToggleFavorite = onToggleFavorite.takeIf { canFavorite },
-                                    onDownload = onDownload,
-                                    onComment = onOpenComments,
-                                )
-                                KugouTab.RECOMMEND -> KugouDiscoverContent(
-                                    state = state,
-                                    bottomPadding = bottomPadding,
-                                    currentTrackId = currentTrackId,
-                                    isPlaying = isPlaying,
-                                    onLoadDaily = onLoadDaily,
-                                    onLoadCategories = onLoadCategories,
-                                    onSelectCategory = onSelectCategory,
-                                    onLoadMore = onLoadDiscoverMore,
-                                    onOpenPlaylist = onOpenPlaylist,
-                                    onStartLogin = onStartLogin,
-                                    onPlay = onPlay,
-                                    onToggleFavorite = onToggleFavorite.takeIf { canFavorite },
-                                    onDownload = onDownload,
-                                    onComment = onOpenComments,
-                                )
-                                KugouTab.RANK -> KugouRankTab(
-                                    state = state,
-                                    bottomPadding = bottomPadding,
-                                    onLoadRanks = onLoadRanks,
-                                    onOpenRank = onOpenRank,
-                                )
-                                KugouTab.MINE -> KugouMineTab(
-                                    state = state,
-                                    bottomPadding = bottomPadding,
-                                    onLoadMine = onLoadMine,
-                                    onOpenPlaylist = onOpenPlaylist,
-                                    onStartLogin = onStartLogin,
-                                    onLogout = onLogout,
-                                    onCreate = { createPlaylistDialog = true },
-                                    onOpenManager = { managingPlaylists = true },
-                                    onOpenSignInCalendar = { signInCalendarOpen = true },
-                                )
+                            CompositionLocalProvider(
+                                LocalKugouHomeTop provides headerHeight,
+                                LocalKugouHeaderShown provides { headerShown },
+                            ) {
+                                val canFavorite = state.loggedIn && !state.loginExpired
+                                when (tab) {
+                                    KugouTab.SEARCH -> KugouSearchTab(
+                                        state = state,
+                                        bottomPadding = bottomPadding,
+                                        currentTrackId = currentTrackId,
+                                        isPlaying = isPlaying,
+                                        onSearch = onSearch,
+                                        onOpenPlaylist = onOpenPlaylist,
+                                        onPlay = onPlay,
+                                        onToggleFavorite = onToggleFavorite.takeIf { canFavorite },
+                                        onDownload = onDownload,
+                                        onComment = onOpenComments,
+                                    )
+                                    KugouTab.RECOMMEND -> KugouDiscoverContent(
+                                        state = state,
+                                        bottomPadding = bottomPadding,
+                                        currentTrackId = currentTrackId,
+                                        isPlaying = isPlaying,
+                                        onLoadDaily = onLoadDaily,
+                                        onLoadCategories = onLoadCategories,
+                                        onSelectCategory = onSelectCategory,
+                                        onLoadMore = onLoadDiscoverMore,
+                                        onOpenPlaylist = onOpenPlaylist,
+                                        onStartLogin = onStartLogin,
+                                        onPlay = onPlay,
+                                        onToggleFavorite = onToggleFavorite.takeIf { canFavorite },
+                                        onDownload = onDownload,
+                                        onComment = onOpenComments,
+                                    )
+                                    KugouTab.RANK -> KugouRankTab(
+                                        state = state,
+                                        bottomPadding = bottomPadding,
+                                        onLoadRanks = onLoadRanks,
+                                        onOpenRank = onOpenRank,
+                                    )
+                                    KugouTab.MINE -> KugouMineTab(
+                                        state = state,
+                                        bottomPadding = bottomPadding,
+                                        onLoadMine = onLoadMine,
+                                        onOpenPlaylist = onOpenPlaylist,
+                                        onStartLogin = onStartLogin,
+                                        onLogout = onLogout,
+                                        onCreate = { createPlaylistDialog = true },
+                                        onOpenManager = { managingPlaylists = true },
+                                        onOpenSignInCalendar = { signInCalendarOpen = true },
+                                    )
+                                }
                             }
+                        }
+                        // 渐进模糊层：比顶栏多出 28dp 的过渡带，越往上越糊、底色越实
+                        if (headerPx > 0) {
+                            Box(
+                                Modifier.fillMaxWidth().height(headerHeight + 28.dp)
+                                    .graphicsLayer { translationY = -size.height * .35f * (1f - headerShown) }
+                                    .gradualBlur(contentSource, BlurEdge.TOP, strength = 22.dp, layers = 5, tint = headerTint, solid = headerHeight * .55f, reveal = { headerShown }),
+                            )
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().onSizeChanged { headerPx = it.height }
+                                .graphicsLayer {
+                                    translationY = -size.height * (1f - headerShown)
+                                    alpha = headerShown
+                                },
+                        ) {
+                            // 顶栏保留「酷狗音乐」标题与音源切换按钮；按钮旁不再显示账号头像 / 昵称
+                            Row(
+                                Modifier.statusBarsPadding().padding(start = 20.dp, end = 16.dp, top = 18.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "酷狗音乐",
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                )
+                                LocalStreamingSwitch.current?.invoke()
+                            }
+                            if (state.loginExpired) {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable(onClick = onStartLogin).padding(horizontal = 20.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "酷狗登录已过期，点此重新登录",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                            PillTabs(
+                                KugouTab.entries.map { it to it.label },
+                                state.tab,
+                                onSelectTab,
+                                Modifier.padding(bottom = 10.dp),
+                            )
                         }
                     }
 
@@ -439,6 +518,12 @@ internal fun KugouScreen(
     }
 }
 
+/** 酷狗首页顶栏的高度：各标签页把它加到列表顶部留白里，内容可以滚到顶栏下面。 */
+internal val LocalKugouHomeTop = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
+/** 酷狗首页顶栏当前显示了多少（1 全显示，0 收起）。 */
+internal val LocalKugouHeaderShown = androidx.compose.runtime.compositionLocalOf { { 1f } }
+
 @Composable
 private fun KugouSearchTab(
     state: KugouUiState,
@@ -454,108 +539,137 @@ private fun KugouSearchTab(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     var input by rememberSaveable { mutableStateOf(state.query) }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-            placeholder = { Text("搜索歌曲、歌单") },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {
-                keyboard?.hide()
-                onSearch(input.trim())
-            }),
-            trailingIcon = {
-                IconButton(onClick = {
-                    keyboard?.hide()
-                    onSearch(input.trim())
-                }) { Icon(Icons.Rounded.Search, contentDescription = "搜索") }
-            },
-        )
-        if (state.results.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    // 和网易云搜索页一样：搜索框浮在列表上面，随首页顶栏一起收起 / 弹出，列表滚到下面时逐级变模糊
+    val homeTop = LocalKugouHomeTop.current
+    val headerShown = LocalKugouHeaderShown.current
+    val listSource = rememberBackdropSource()
+    var controlsPx by remember { mutableStateOf(0) }
+    val controlsHeight = with(LocalDensity.current) { controlsPx.toDp() }
+    val listTop = homeTop + controlsHeight
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < .5f
+    val blurTint = colors.background.copy(alpha = if (LocalPageBackdrop.current) (if (dark) .52f else .58f) else (if (dark) .80f else .84f))
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().backdropSource(listSource)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = listTop, bottom = bottomPadding + 12.dp),
             ) {
-                Text(
-                    "${state.results.size} 首",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { onPlay(state.results, 0, false) }) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = "播放全部")
-                }
-                IconButton(onClick = { onPlay(state.results, 0, true) }) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
-                }
-            }
-        }
-        when {
-            state.searching || state.playlistSearching -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                OlbyineSpinner()
-            }
-            state.message != null && state.results.isEmpty() && state.playlistResults.isEmpty() -> Text(
-                state.message,
-                Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            state.results.isEmpty() && state.playlistResults.isEmpty() -> Text(
-                "输入歌名、歌手或歌单名搜索。未登录时酷狗可能只给试听片段。",
-                Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp),
-        ) {
-            if (state.playlistResults.isNotEmpty()) {
-                item(key = "playlist-section") {
-                    Text(
-                        "歌单",
-                        Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        itemsIndexed(state.playlistResults, key = { index, p -> "pr:$index:${p.id}" }) { _, playlist ->
-                            Box(Modifier.width(132.dp)) {
-                                KugouPlaylistCard(
-                                    playlist = playlist,
-                                    onClick = { onOpenPlaylist(playlist) },
-                                    sharedCoverKey = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist),
-                                )
-                            }
-                        }
-                    }
-                    if (state.results.isNotEmpty()) {
+                if (state.playlistResults.isNotEmpty()) {
+                    item(key = "playlist-section") {
                         Text(
-                            "歌曲",
-                            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            "歌单",
+                            Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            itemsIndexed(state.playlistResults, key = { index, p -> "pr:$index:${p.id}" }) { _, playlist ->
+                                Box(Modifier.width(132.dp)) {
+                                    KugouPlaylistCard(
+                                        playlist = playlist,
+                                        onClick = { onOpenPlaylist(playlist) },
+                                        sharedCoverKey = com.olbyine.music.data.KugouCollectedPlaylistStore.keyOf(playlist),
+                                    )
+                                }
+                            }
+                        }
+                        if (state.results.isNotEmpty()) {
+                            Text(
+                                "歌曲",
+                                Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                itemsIndexed(state.results, key = { index, song -> "$index-${song.hash}" }) { index, song ->
+                    KugouSongRow(
+                        song = song,
+                        playing = isPlaying && currentTrackId == KugouSong.trackId(song.hash),
+                        favorite = song.hash.lowercase() in state.favoriteHashes,
+                        onToggleFavorite = onToggleFavorite?.let { toggle -> { toggle(song) } },
+                        onDownload = onDownload,
+                        onComment = onComment,
+                        onClick = { onPlay(state.results, index, false) },
+                    )
+                }
+            }
+        }
+        if (controlsPx > 0) {
+            Box(
+                Modifier.fillMaxWidth().height(listTop + 28.dp)
+                    .graphicsLayer { translationY = -size.height * .35f * (1f - headerShown()) }
+                    .gradualBlur(listSource, BlurEdge.TOP, strength = 22.dp, layers = 5, tint = blurTint, solid = listTop * .7f, reveal = headerShown),
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(top = homeTop).onSizeChanged { controlsPx = it.height }
+                .graphicsLayer {
+                    // 和首页顶栏一样随列表滑动收起：整排往上移出屏幕并淡出
+                    val hidden = 1f - headerShown()
+                    translationY = -(homeTop.toPx() + size.height) * hidden
+                    alpha = 1f - hidden
+                },
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                placeholder = { Text("搜索歌曲、歌单") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboard?.hide()
+                    onSearch(input.trim())
+                }),
+                trailingIcon = {
+                    IconButton(onClick = {
+                        keyboard?.hide()
+                        onSearch(input.trim())
+                    }) { Icon(Icons.Rounded.Search, contentDescription = "搜索") }
+                },
+            )
+            if (state.results.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${state.results.size} 首",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onPlay(state.results, 0, false) }) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "播放全部")
+                    }
+                    IconButton(onClick = { onPlay(state.results, 0, true) }) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
                     }
                 }
             }
-            itemsIndexed(state.results, key = { index, song -> "$index-${song.hash}" }) { index, song ->
-                KugouSongRow(
-                    song = song,
-                    playing = isPlaying && currentTrackId == KugouSong.trackId(song.hash),
-                    favorite = song.hash.lowercase() in state.favoriteHashes,
-                    onToggleFavorite = onToggleFavorite?.let { toggle -> { toggle(song) } },
-                    onDownload = onDownload,
-                    onComment = onComment,
-                    onClick = { onPlay(state.results, index, false) },
+            when {
+                state.searching || state.playlistSearching -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
+                    OlbyineSpinner()
+                }
+                state.message != null && state.results.isEmpty() && state.playlistResults.isEmpty() -> Text(
+                    state.message,
+                    Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.results.isEmpty() && state.playlistResults.isEmpty() -> Text(
+                    "输入歌名、歌手或歌单名搜索。未登录时酷狗可能只给试听片段。",
+                    Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -665,7 +779,7 @@ private fun KugouRankTab(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = LocalKugouHomeTop.current, bottom = bottomPadding + 12.dp),
     ) {
         item {
             Row(
@@ -788,7 +902,7 @@ private fun KugouMineTab(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = bottomPadding + 24.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = LocalKugouHomeTop.current, bottom = bottomPadding + 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

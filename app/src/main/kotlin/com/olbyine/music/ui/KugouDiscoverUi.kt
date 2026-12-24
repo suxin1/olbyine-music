@@ -124,7 +124,7 @@ internal fun KugouDiscoverContent(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(140.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = bottomPadding + 24.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = LocalKugouHomeTop.current + 4.dp, bottom = bottomPadding + 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
