@@ -198,7 +198,7 @@ internal class SAnimG(seed: Long) {
                     if (e is SEl.RectHint) continue
                     if (e is SEl.Move) { path.moveTo(e.x.toFloat(), e.y.toFloat()); continue }
                     if (acc >= target) break
-                    val len = when (e) { is SEl.Line -> e.len; is SEl.Quad -> e.len; is SEl.Bez -> e.len; is SEl.Arc -> e.len; else -> 0.0 }
+                    val len = when (e) { is SEl.Line -> e.len; is SEl.Quad -> e.len; is SEl.Bez -> e.len; is SEl.Arc -> e.len }
                     if (acc + len <= target) { append(path, e); acc += len; continue }
                     val r = (target - acc) / len
                     when (e) {

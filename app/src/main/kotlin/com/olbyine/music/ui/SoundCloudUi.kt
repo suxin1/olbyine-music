@@ -298,7 +298,7 @@ private fun ScDiscover(bottomPadding: Dp) {
     val sc = LocalSc.current ?: return
     var selections by remember { mutableStateOf<List<ScSelection>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) {
         error = null
         try {
@@ -710,7 +710,7 @@ private fun ScPlaylistPage(
     val sc = LocalSc.current ?: return
     var loaded by remember(target.urn) { mutableStateOf<ScPlaylist?>(null) }
     var error by remember(target.urn) { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(target.urn, attempt) {
         error = null
         try {
@@ -772,7 +772,7 @@ private fun ScUserPage(
 ) {
     val sc = LocalSc.current ?: return
     var user by remember(target.id) { mutableStateOf(target) }
-    var shelf by rememberSaveable(target.id) { mutableStateOf(0) }
+    var shelf by rememberSaveable(target.id) { mutableIntStateOf(0) }
     val showPlaylists = shelf == 2
     var playlists by remember(target.id) { mutableStateOf<List<ScPlaylist>?>(null) }
     LaunchedEffect(target.id) { runCatching { sc.client.user(target.id) }.onSuccess { user = it } }
@@ -860,7 +860,7 @@ private fun ScMine(account: ScUser, bottomPadding: Dp, onSignOut: () -> Unit) {
     var tracks by remember(shelf) { mutableStateOf<List<ScTrack>?>(null) }
     var playlists by remember(shelf) { mutableStateOf<List<ScPlaylist>?>(null) }
     var error by remember(shelf) { mutableStateOf<String?>(null) }
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(shelf, attempt) {
         error = null
         try {
@@ -1040,7 +1040,7 @@ internal fun ScCommentsSheet(client: SoundCloudClient, trackId: Long, title: Str
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var round by remember { mutableStateOf(0) }
+    var round by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val sheetHeight = (LocalConfiguration.current.screenHeightDp * .86f).dp
     val scListState = androidx.compose.foundation.lazy.rememberLazyListState()

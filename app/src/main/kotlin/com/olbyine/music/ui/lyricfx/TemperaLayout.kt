@@ -204,7 +204,7 @@ private fun buildWordUnits(m: TMeasurer, lines: List<List<TSegment>>, fontSize: 
         var prevEnd: Int? = null
         segs.mapIndexedNotNull { si, seg ->
             val unit = buildWordUnit(m, seg, li, si, fontSize, scales[si]) ?: return@mapIndexedNotNull null
-            val spaced = prevEnd != null && seg.startOffset > prevEnd!!
+            val spaced = prevEnd != null && seg.startOffset > prevEnd
             unit.leadingGap = if (prevEnd == null) 0.0 else fontSize * (if (spaced) .26 else .035)
             prevEnd = seg.endOffset
             unit

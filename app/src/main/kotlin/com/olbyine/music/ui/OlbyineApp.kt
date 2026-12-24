@@ -63,6 +63,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -775,7 +776,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     val miniDockJoin = if (materialDockJoined) 1f - overlayMiniProgress else 0f
     val dockColorScheme = MaterialTheme.colorScheme
 
-    var lastBackAt by remember { mutableStateOf(0L) }
+    var lastBackAt by remember { mutableLongStateOf(0L) }
     BackHandler {
         val now = System.currentTimeMillis()
         if (now - lastBackAt in 1L..2_000L) {

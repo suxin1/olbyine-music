@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -48,7 +49,7 @@ internal fun TvSettingsPage(store: TvStore, state: LazyListState, entry: FocusRe
     val prefs by store.prefs.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var cacheBytes by remember { mutableLongStateOf(-1L) }
-    var cacheTick by remember { mutableStateOf(0) }
+    var cacheTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(cacheTick) { cacheBytes = store.imageCacheBytes() }
 
     fun onOff(value: Boolean) = if (value) "开" else "关"

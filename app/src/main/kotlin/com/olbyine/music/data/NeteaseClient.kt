@@ -1934,7 +1934,7 @@ class NeteaseClient(context: Context) {
         val result = if (first?.optInt("code") == 200) first
             else runCatching { if (webFirst) eapi("/api/share/friends/resource", params) else weapiBlocking("/api/share/friends/resource", params) }.getOrNull() ?: first
         require(result?.optInt("code") == 200) { result?.optString("message")?.takeIf { it.isNotBlank() && it != "null" } ?: "发布失败（${result?.optInt("code")}）" }
-        val id = result?.optJSONObject("event")?.optLong("id")?.takeIf { it > 0 } ?: result?.optLong("id")?.takeIf { it > 0 }
+        val id = result.optJSONObject("event")?.optLong("id")?.takeIf { it > 0 } ?: result.optLong("id")?.takeIf { it > 0 }
         if (privacy != 0) {
             val target = id ?: run { Thread.sleep(800); myLatestEventId() }
             require(target != null) { "已发布，但没能设置可见范围，请在动态菜单里再设一次" }

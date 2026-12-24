@@ -179,8 +179,8 @@ internal object SongGenres {
         private set
 
     @Synchronized
-    fun init(context: Context) {
-        if (cache != null) return
+    fun init(context: Context): Boolean {
+        if (cache != null) return true
         val target = File(context.applicationContext.filesDir, "song_genres.json")
         file = target
         val loaded = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
@@ -194,6 +194,7 @@ internal object SongGenres {
             }
         }
         cache = loaded
+        return true
     }
 
     fun of(key: String): List<String>? {

@@ -626,7 +626,7 @@ class OnlineLyricsRepository(
         val root = jsonObject(response.text)
         val request = root.optJSONObject("request")
         require(root.optInt("code", -1) == 0 && request?.optInt("code", -1) == 0) { "QQ 音乐接口返回异常" }
-        return request?.optJSONObject("data") ?: error("QQ 音乐接口缺少数据")
+        return request.optJSONObject("data") ?: error("QQ 音乐接口缺少数据")
     }
 
     /**

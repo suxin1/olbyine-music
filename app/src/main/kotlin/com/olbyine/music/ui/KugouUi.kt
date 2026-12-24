@@ -83,6 +83,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -316,7 +317,7 @@ internal fun KugouScreen(
                     // 顶栏浮在内容上：内容滚到顶栏下面时逐级变模糊，并跟网易云首页一样随滑动收起 / 弹出
                     val contentSource = rememberBackdropSource()
                     val density = LocalDensity.current
-                    var headerPx by remember { mutableStateOf(0) }
+                    var headerPx by remember { mutableIntStateOf(0) }
                     val headerHeight = with(density) { headerPx.toDp() }
                     val floatingHeader = rememberFloatingHeader(state.tab, "kugou-header")
                     val headerShown = floatingHeader.shown
@@ -505,7 +506,7 @@ private fun KugouSearchTab(
     val homeTop = LocalKugouHomeTop.current
     val headerShown = LocalKugouHeaderShown.current
     val listSource = rememberBackdropSource()
-    var controlsPx by remember { mutableStateOf(0) }
+    var controlsPx by remember { mutableIntStateOf(0) }
     val controlsHeight = with(LocalDensity.current) { controlsPx.toDp() }
     val listTop = homeTop + controlsHeight
     val colors = MaterialTheme.colorScheme

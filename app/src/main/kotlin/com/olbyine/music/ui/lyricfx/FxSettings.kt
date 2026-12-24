@@ -6,6 +6,7 @@ package com.olbyine.music.ui.lyricfx
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,7 +32,7 @@ internal object FxSettings {
     /** 主题颜色只从封面取（folia「仅封面取色」），不往 App 主题色偏。 */
     var coverOnly by mutableStateOf(false)
         private set
-    var fontScale by mutableStateOf(1f)
+    var fontScale by mutableFloatStateOf(1f)
         private set
     var subtitleMode by mutableStateOf(FxSubtitleMode.TRANSLATION)
         private set
@@ -40,9 +41,9 @@ internal object FxSettings {
     @Volatile var assets: android.content.res.AssetManager? = null
         private set
 
-    fun init(context: Context) {
+    fun init(context: Context): Boolean {
         if (assets == null) assets = context.applicationContext.assets
-        if (prefs != null) return
+        if (prefs != null) return true
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         background = p.getString(KEY_BACKGROUND, null) ?: "default"
@@ -57,6 +58,7 @@ internal object FxSettings {
                 key.startsWith("bg.") -> backgroundValues[key.removePrefix("bg.")] = parse(json)
             }
         }
+        return true
     }
 
     private fun parse(json: String): Map<String, Any?> = runCatching {

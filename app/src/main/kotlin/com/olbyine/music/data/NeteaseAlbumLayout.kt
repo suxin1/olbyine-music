@@ -49,7 +49,7 @@ internal object NeteaseAlbumLayout {
                 val starts = work != null && work.title != previous
                 previous = work?.title
                 buildList {
-                    if (starts) add(NeteaseAlbumEntry.Header(work!!.title))
+                    if (starts) add(NeteaseAlbumEntry.Header(work.title))
                     add(NeteaseAlbumEntry.Track(song, index, index + 1))
                 }
             }

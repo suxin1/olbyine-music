@@ -458,7 +458,7 @@ data class KugouPhoneLoginResult(
                     outcome = Outcome.SUCCESS,
                     token = token,
                     userid = userid,
-                    vipToken = data?.str("vip_token"),
+                    vipToken = data.str("vip_token"),
                 )
             }
             val accounts = KugouLoginAccount.parseList(json)

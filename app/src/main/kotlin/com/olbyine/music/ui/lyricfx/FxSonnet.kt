@@ -845,7 +845,7 @@ internal class SonnetRenderer(private val env: FxEnv) : FxRenderer {
             val entering = transitionsEnabled && prevTr != null && time >= scene.paragraph.startTime && time <= scene.paragraph.startTime + enterDur
             val paraFrame = if (entering) {
                 val since = time - scene.paragraph.startTime
-                if (since < 0 || since > enterDur) S_IDLE else sTrEffect(prevTr!!.kind, false, since / max(enterDur, .001), trSeed.toDouble())
+                if (since < 0 || since > enterDur) S_IDLE else sTrEffect(prevTr.kind, false, since / max(enterDur, .001), trSeed.toDouble())
             } else {
                 val tr = scene.paragraph.transitionOut
                 if (!transitionsEnabled || tr == null || time < tr.startTime) S_IDLE
@@ -854,7 +854,7 @@ internal class SonnetRenderer(private val env: FxEnv) : FxRenderer {
             val shotFrame = sShotTransition(scene.shots.map { it.shot }, active, time, transitionsEnabled, trSeed)
             val tf = if (shotFrame !== S_IDLE) shotFrame else paraFrame
             val finalScene = index == paras.lastIndex && creditsFrame != null
-            drawScene(c, scene, active, time, tf, if (finalScene) creditsFrame!!.lyricAlpha else 1.0, if (finalScene) creditsFrame!!.lyricBlur else 0.0)
+            drawScene(c, scene, active, time, tf, if (finalScene) creditsFrame.lyricAlpha else 1.0, if (finalScene) creditsFrame.lyricBlur else 0.0)
         }
         if (creditsFrame != null && creditsFrame.active && !showOnlyText) credits.draw(c, creditsFrame, paint)
         if (!showOnlyText && frameMode != "none") drawSonnetFrameOverlay(c, w, h, theme.primary, paint, path, starPaint)
@@ -885,7 +885,7 @@ internal class SonnetRenderer(private val env: FxEnv) : FxRenderer {
             val n = recordNode(content)
             if (Build.VERSION.SDK_INT >= 31) {
                 var e: RenderEffect? = sh?.post
-                if (shaderGlitch) sh!!.glitch(glitch, glitchSeed)?.let { e = chainEffect(it, e) }
+                if (shaderGlitch) sh.glitch(glitch, glitchSeed)?.let { e = chainEffect(it, e) }
                 if (blurOk) {
                     val r = (blur * density * .6).toFloat().coerceAtLeast(.1f)
                     e = chainEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP), e)

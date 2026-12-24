@@ -59,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -503,7 +504,7 @@ internal fun LiquidTabBar(
     val selectedIndex = tabs.indexOfFirst { it.destination == selected }.coerceAtLeast(0)
     val indicatorX = remember { androidx.compose.animation.core.Animatable(selectedIndex * tabWidthPx) }
     val press = remember { androidx.compose.animation.core.Animatable(0f) }
-    var velocity by remember { mutableStateOf(0f) }
+    var velocity by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val currentTabs by androidx.compose.runtime.rememberUpdatedState(tabs)
     val currentSelect by androidx.compose.runtime.rememberUpdatedState(onSelect)

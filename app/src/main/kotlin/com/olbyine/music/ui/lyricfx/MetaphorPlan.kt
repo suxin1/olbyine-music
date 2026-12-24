@@ -475,7 +475,7 @@ internal fun metaProgram(lines: List<FxLine>, seed: String, title: String?, cutP
         val tr = if (cues.isEmpty()) MetaTransition.CUT else pickTransition(transitionRng, transitions, chorus && !ctx.chorus)
         ctx.chorus = chorus
         composition = pickComposition(composeRng, line.text, composition)
-        val cue = MetaCue(line.index, start, end, line.start, singEnd, composition!!, emptyList(), tr, chorus, "", 0.0)
+        val cue = MetaCue(line.index, start, end, line.start, singEnd, composition, emptyList(), tr, chorus, "", 0.0)
         cue.shots = lineShots(ctx, start, end, tr, line, pace)
         cues += cue
         cursor = end

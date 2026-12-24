@@ -58,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -162,7 +163,7 @@ internal fun QueuePanel(
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
-    var dragOffset by remember { mutableStateOf(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
     val handoff = remember { floatArrayOf(0f, 0f) }
     val panelDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val inkIsLight = panelDark
@@ -266,7 +267,7 @@ internal fun QueuePanel(
                         Column(Modifier.weight(1f)) {
                             Text(if (roomMode) "一起听队列" else "播放队列", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                             Text(
-                                if (roomMode) "房间推荐 · ${togetherState?.room?.playback?.waitSongCount ?: 0} 首待播" else "${queue.size} 首 · ${formatTotalDuration(queue.sumOf { it.durationMs })}",
+                                if (roomMode) "房间推荐 · ${togetherState.room?.playback?.waitSongCount ?: 0} 首待播" else "${queue.size} 首 · ${formatTotalDuration(queue.sumOf { it.durationMs })}",
                                 style = MaterialTheme.typography.bodySmall.copy(shadow = queueShadow),
                                 color = baseInk,
                             )
@@ -297,7 +298,7 @@ internal fun QueuePanel(
                 // 拖动排序：拖动中先在本地改顺序，松手后交给播放器；播放器状态回来前保留本地顺序，避免闪回
                 var liveOrder by remember { mutableStateOf<List<Int>?>(null) }
                 var draggingKey by remember { mutableStateOf<String?>(null) }
-                var dragTop by remember { mutableStateOf(0f) }
+                var dragTop by remember { mutableFloatStateOf(0f) }
                 val dragFrom = remember { intArrayOf(-1) }
                 LaunchedEffect(order) { if (draggingKey == null) liveOrder = null }
                 val shown = liveOrder?.takeIf { it.size == queue.size } ?: order
@@ -491,7 +492,7 @@ private fun SwipeToRemove(enabled: Boolean, onRemove: () -> Unit, modifier: Modi
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val density = LocalDensity.current
-    var width by remember { mutableStateOf(1f) }
+    var width by remember { mutableFloatStateOf(1f) }
     val threshold = width * .38f
     var armed by remember { mutableStateOf(false) }
     val danger = Color(0xFFD7263D)

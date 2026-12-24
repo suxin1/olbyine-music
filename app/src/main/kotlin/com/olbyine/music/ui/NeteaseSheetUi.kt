@@ -150,11 +150,11 @@ internal fun NeteaseSheetScreen(
                 modifier = Modifier.weight(1f),
             )
         } else if (pageList.isEmpty()) {
-            val licensed = info.value?.canView == false
+            val licensed = info.value.canView == false
             Box(Modifier.fillMaxSize().weight(1f).padding(horizontal = 36.dp), contentAlignment = Alignment.Center) {
                 Text(
                     when {
-                        licensed -> "这份乐谱由网易云官方授权（" + info.value?.sourceDesc.orEmpty().ifBlank { "正版乐谱" } + "），只能在网易云官方客户端内查看"
+                        licensed -> "这份乐谱由网易云官方授权（" + info.value.sourceDesc.orEmpty().ifBlank { "正版乐谱" } + "），只能在网易云官方客户端内查看"
                         pages.error != null -> pages.error.orEmpty()
                         else -> "登录网易云后才能查看这份乐谱"
                     },

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -205,7 +206,7 @@ internal fun TvCommentsPanel(store: TvStore, requester: FocusRequester) {
     val now by store.now.collectAsStateWithLifecycle()
     var songId by remember { mutableStateOf<Long?>(null) }
     var status by remember { mutableStateOf<String?>("正在加载评论…") }
-    var total by remember { mutableStateOf(0) }
+    var total by remember { mutableIntStateOf(0) }
     val hot = remember { mutableStateListOf<NeteaseComment>() }
     val latest = remember { mutableStateListOf<NeteaseComment>() }
     var more by remember { mutableStateOf(false) }

@@ -518,7 +518,7 @@ internal fun layoutNebbiaSong(
             val s = minOf(smax, (w - mx * 2) / bb.w, (h - my * 2) / bb.h)
             best = NlCandidate(0f, "lines3", res.items, bb, s, w / 2, h / 2, NlBox(w / 2 - bb.w * s / 2, w / 2 + bb.w * s / 2, h / 2 - bb.h * s / 2, h / 2 + bb.h * s / 2))
         }
-        val chosen = best!!
+        val chosen = best
         placed += NlPlaced(chosen.box, visibleUntil(li), fogAt(li), max(visibleUntil(li), lingerUntil(li)))
         recent += chosen.name
         if (recent.size > 3) recent.removeAt(0)

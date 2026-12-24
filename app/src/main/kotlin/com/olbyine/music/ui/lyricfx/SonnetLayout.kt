@@ -661,9 +661,9 @@ private fun attemptPosterFlow(boxes: List<SBox>, horizontal: Boolean, spaceU: Do
     class Dims(val useVertical: Boolean, val baseScale: Double, val w: Double, val h: Double)
     fun measure(b: SBox): Dims {
         val uv = !horizontal && b.verticalMeasuredWidth != null && b.verticalMeasuredHeight != null && b.verticalFontScale != null
-        return Dims(uv, if (uv) b.verticalFontScale!! else b.fontScale,
-            (if (uv) b.verticalMeasuredWidth!! else b.measuredWidth) * gs,
-            (if (uv) b.verticalMeasuredHeight!! else b.measuredHeight) * gs)
+        return Dims(uv, if (uv) b.verticalFontScale else b.fontScale,
+            (if (uv) b.verticalMeasuredWidth else b.measuredWidth) * gs,
+            (if (uv) b.verticalMeasuredHeight else b.measuredHeight) * gs)
     }
     fun flowSize(w: Double, h: Double) = if (horizontal) w to h else h to w
     fun prune() { floats.removeAll { it.vBottom <= v } }

@@ -105,6 +105,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1265,10 +1266,10 @@ private fun ColorPickerDialog(initial: Long, accent: Color, allowNone: Boolean, 
     val hsv = remember {
         FloatArray(3).also { android.graphics.Color.colorToHSV(start.toArgb(), it) }
     }
-    var hue by remember { mutableStateOf(hsv[0]) }
-    var sat by remember { mutableStateOf(hsv[1]) }
-    var value by remember { mutableStateOf(hsv[2]) }
-    var alpha by remember { mutableStateOf(start.alpha) }
+    var hue by remember { mutableFloatStateOf(hsv[0]) }
+    var sat by remember { mutableFloatStateOf(hsv[1]) }
+    var value by remember { mutableFloatStateOf(hsv[2]) }
+    var alpha by remember { mutableFloatStateOf(start.alpha) }
     val current = Color.hsv(hue, sat, value, alpha)
     var hex by remember(current) { mutableStateOf("%08X".format(current.toArgb())) }
     Dialog(onDismissRequest = onDismiss) {

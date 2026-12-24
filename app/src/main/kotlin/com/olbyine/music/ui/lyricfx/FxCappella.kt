@@ -132,7 +132,7 @@ private fun buildMessages(lines: List<FxLine>, title: String, seq: CapSeq, showE
         val side = if (flip) !base else base
         val sender: Pair<Boolean, Int> = when {
             forceRight -> true to RIGHT_AVATAR
-            carry && last != null -> last!!
+            carry && last != null -> last
             else -> side to (if (side) RIGHT_AVATAR else nextLeft)
         }
         val interlude = isInterlude(line)
@@ -475,10 +475,10 @@ private class CappellaRenderer(private val env: FxEnv) : FxRenderer {
         var dy = 0f
         var rowScale = 1f
         if (!st.exitWall.isNaN()) {
-            val p = easeInCubic(tween(wall - st.exitWall, motion.exitDur).toFloat())
+            val p = easeInCubic(tween(wall - st.exitWall, motion.exitDur))
             alpha = 1 - p; dy = motion.exitY * css * p; rowScale = lerp(1f, motion.exitScale, p)
         } else if (st.appearWall.isFinite()) {
-            val p = easeOutCubic(tween(wall - st.appearWall, motion.enterDur).toFloat())
+            val p = easeOutCubic(tween(wall - st.appearWall, motion.enterDur))
             alpha = p; dy = motion.enterY * css * (1 - p); rowScale = lerp(motion.enterScale, 1f, p)
         }
         alpha *= st.opacity
@@ -503,7 +503,7 @@ private class CappellaRenderer(private val env: FxEnv) : FxRenderer {
         val bx = if (right) avX - gap - l.width else avX + avatar + gap
         val by = bottom - l.height
         if (m.kind == CapKind.EMO) {
-            val enter = if (st.appearWall.isFinite()) easeOutCubic(tween(wall - st.appearWall, motion.enterDur).toFloat()) else 1f
+            val enter = if (st.appearWall.isFinite()) easeOutCubic(tween(wall - st.appearWall, motion.enterDur)) else 1f
             val s = lerp(motion.emoEnterScale, 1f, enter)
             val rot = if (env.reduceMotion) 0f else 1.6f * sin(wall * 2 * Math.PI / 1.9).toFloat()
             val c = canvas.save()
@@ -687,7 +687,7 @@ private class CappellaRenderer(private val env: FxEnv) : FxRenderer {
 
     private fun drawStamp(canvas: Canvas, m: CapMsg, right: Boolean, bubbleLeft: Float, bubbleRight: Float, baseline: Float, since: Double, a255: Int) {
         val line = m.line ?: return
-        val p = easeOutCubic(tween(since, .18).toFloat())
+        val p = easeOutCubic(tween(since, .18))
         val secs = max(0, floor(line.end).toInt())
         val text = "${secs / 60}:${(secs % 60).toString().padStart(2, '0')}"
         stampPaint.color = theme.secondary

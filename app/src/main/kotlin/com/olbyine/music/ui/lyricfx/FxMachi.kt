@@ -883,8 +883,8 @@ private class MachiRenderer(env: FxEnv, vulkan: Boolean = false) :
         val layout = if (card) {
             layoutMachiBoardCard("♪ ${env.song.title?.takeIf { it.isNotBlank() } ?: scene.name}",
                 env.song.artist?.takeIf { it.isNotBlank() } ?: env.song.album ?: "", w, h, .05f, measure)
-        } else layoutMachiBoardLine(line!!, w, h, .05f, measure)
-        val keywords = if (card) emptyList() else wordColorRanges(line!!.text, env.theme.wordColors)
+        } else layoutMachiBoardLine(line, w, h, .05f, measure)
+        val keywords = if (card) emptyList() else wordColorRanges(line.text, env.theme.wordColors)
         paintMachiBoard(bitmap, layout, font, palette["boardUnlit"], palette["boardLit"], keywords, card)
         upload(slot.tex, bitmap)
         slot.key = key

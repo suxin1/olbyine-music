@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +114,7 @@ internal fun ArtistAlbumPage(
             .filter { it.isNotBlank() }
             .distinct()
     }
-    var rosterIndex by rememberSaveable(track.id) { mutableStateOf(0) }
+    var rosterIndex by rememberSaveable(track.id) { mutableIntStateOf(0) }
     val artistName = roster.getOrNull(rosterIndex) ?: track.artist.trim()
     LaunchedEffect(roster.size) { if (rosterIndex >= roster.size) rosterIndex = 0 }
     var ensured by remember(artistName) { mutableStateOf<ArtistInfo?>(null) }

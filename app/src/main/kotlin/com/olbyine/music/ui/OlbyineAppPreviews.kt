@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +65,7 @@ internal fun previewPlayback(playing: Boolean): PlaybackState = PlaybackState(
 
 @Composable
 internal fun MiniPlayerPreview(playing: Boolean, dark: Boolean) {
-    val clock = remember { mutableStateOf(88_000L) }
+    val clock = remember { mutableLongStateOf(88_000L) }
     val track = remember { previewTrack() }
     val playback = remember(playing) { previewPlayback(playing) }
     OlbyineTheme(

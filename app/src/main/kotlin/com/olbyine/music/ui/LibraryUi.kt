@@ -835,7 +835,7 @@ internal fun LibraryScreen(
                                             PillButton("添加歌曲", { addingSongs = true }, icon = Icons.Rounded.Add)
                                             PillButton(
                                                 "整个歌单",
-                                                { selectedPlaylist?.let { onAddStreamedPlaylist(it.id) } },
+                                                { selectedPlaylist.let { onAddStreamedPlaylist(it.id) } },
                                                 icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                                 style = PillStyle.TONAL,
                                             )
@@ -1949,7 +1949,7 @@ private fun CollectionHeader(
             extraAction?.invoke()
         }
         if (showFan) {
-            BounceCards(fan, Modifier.padding(top = 4.dp), onCardClick = { index -> onFanCard?.invoke(fan[index]) })
+            BounceCards(fan, Modifier.padding(top = 4.dp), onCardClick = { index -> onFanCard.invoke(fan[index]) })
         } else {
             Spacer(Modifier.height(14.dp))
         }

@@ -102,7 +102,7 @@ internal class SonnetBeatFx {
             accentTilt = (.7 + .6 * a.treble.toDouble().coerceIn(0.0, 1.0)) * (if (barPos == 3) .5 else 1.0)
         }
         lastRaw = raw
-        val target = ((a.treble - .04) / .35).toDouble().coerceIn(0.0, 1.0)
+        val target = ((a.treble - .04) / .35).coerceIn(0.0, 1.0)
         smoothedTreble += (target - smoothedTreble) * (if (target > smoothedTreble) .25 else .08)
         val k = beatImpact
         val d = downImpact

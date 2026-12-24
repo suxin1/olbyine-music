@@ -71,6 +71,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -115,7 +116,7 @@ import com.olbyine.music.data.NeteasePlaylistSummary
 /** 私信备注名：网易云没有公开的备注接口，只存在本机。 */
 internal object NeteaseRemarks {
     private const val PREFS = "netease_remarks"
-    var revision by mutableStateOf(0)
+    var revision by mutableIntStateOf(0)
         private set
 
     fun get(context: Context, userId: Long): String? {

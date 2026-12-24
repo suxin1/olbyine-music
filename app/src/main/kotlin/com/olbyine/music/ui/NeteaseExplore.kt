@@ -60,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -129,7 +130,7 @@ internal class Loaded<T>(val value: T? = null, val loading: Boolean = false, val
 @Composable
 internal fun <T> rememberLoad(vararg keys: Any?, load: suspend () -> T): Pair<Loaded<T>, () -> Unit> {
     var state by remember(*keys) { mutableStateOf(Loaded<T>(loading = true)) }
-    var attempt by remember(*keys) { mutableStateOf(0) }
+    var attempt by remember(*keys) { mutableIntStateOf(0) }
     LaunchedEffect(*keys, attempt) {
         state = Loaded(state.value, loading = true)
         state = try {
@@ -145,7 +146,7 @@ internal fun <T> rememberLoad(vararg keys: Any?, load: suspend () -> T): Pair<Lo
 @Composable
 internal fun <T> rememberLoadStream(vararg keys: Any?, load: () -> kotlinx.coroutines.flow.Flow<T>): Pair<Loaded<T>, () -> Unit> {
     var state by remember(*keys) { mutableStateOf(Loaded<T>(loading = true)) }
-    var attempt by remember(*keys) { mutableStateOf(0) }
+    var attempt by remember(*keys) { mutableIntStateOf(0) }
     LaunchedEffect(*keys, attempt) {
         state = Loaded(state.value, loading = true)
         try {
@@ -429,7 +430,7 @@ internal fun NeteaseSearch(
     val artists = remember(keyword, type) { mutableStateListOf<NeteaseArtist>() }
     var loading by remember(keyword, type) { mutableStateOf(false) }
     var error by remember(keyword, type) { mutableStateOf<String?>(null) }
-    var total by remember(keyword, type) { mutableStateOf(-1) }
+    var total by remember(keyword, type) { mutableIntStateOf(-1) }
     val scope = rememberCoroutineScope()
     val count = songs.size + collections.size + artists.size
     val loadMore: () -> Unit = {
@@ -474,7 +475,7 @@ internal fun NeteaseSearch(
     val homeTop = LocalNcmHomeTop.current
     val headerShown = LocalNcmHeaderShown.current
     val listSource = rememberBackdropSource()
-    var controlsPx by remember { mutableStateOf(0) }
+    var controlsPx by remember { mutableIntStateOf(0) }
     val controlsHeight = with(androidx.compose.ui.platform.LocalDensity.current) { controlsPx.toDp() }
     val listTop = homeTop + controlsHeight
     val showSuggest = input.isNotBlank() && input.trim() != keyword && suggestions.isNotEmpty()
@@ -743,7 +744,7 @@ internal fun NeteaseCommentsSheet(client: NeteaseClient, threadId: String, title
     val hot = remember(threadId) { mutableStateListOf<NeteaseComment>() }
     val latest = remember(threadId) { mutableStateListOf<NeteaseComment>() }
     val latestIds = remember(threadId) { HashSet<Long>() }
-    var total by remember(threadId) { mutableStateOf(0) }
+    var total by remember(threadId) { mutableIntStateOf(0) }
     var more by remember(threadId) { mutableStateOf(true) }
     var loading by remember(threadId) { mutableStateOf(false) }
     var error by remember(threadId) { mutableStateOf<String?>(null) }

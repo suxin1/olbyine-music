@@ -3,6 +3,7 @@ package com.olbyine.music.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +40,7 @@ internal fun rememberFloatingHeader(tabKey: Any?, label: String): FloatingHeader
     remember(context) { NeteaseTabPrefs.load(context) }
     val mode = FloatingHeaderMode.of(NeteaseTabPrefs.headerMode)
     var headerWanted by remember { mutableStateOf(true) }
-    var lastScrollAt by remember { mutableStateOf(0L) }
+    var lastScrollAt by remember { mutableLongStateOf(0L) }
     val scrolledFromTop = remember { floatArrayOf(0f) }
     LaunchedEffect(tabKey) {
         scrolledFromTop[0] = 0f

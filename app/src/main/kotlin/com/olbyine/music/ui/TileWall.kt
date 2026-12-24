@@ -128,7 +128,7 @@ private fun packWall(items: List<WallItem>, crossCount: Int): List<WallTile> {
             }
             if (placed == null) main++
         }
-        val tile = placed!!
+        val tile = placed
         while (rows.size < tile.main + tile.mainSpan) rows += BooleanArray(crossCount)
         for (m in tile.main until tile.main + tile.mainSpan) for (c in tile.cross until tile.cross + tile.crossSpan) rows[m][c] = true
         while (firstOpen < rows.size && rows[firstOpen].all { it }) firstOpen++

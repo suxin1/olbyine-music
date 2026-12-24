@@ -89,6 +89,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -231,7 +232,7 @@ private fun NeteaseHome(
     // 顶栏浮在内容上，内容滚到顶栏下面时逐级变模糊，不再在顶栏下沿一刀切
     val contentSource = rememberBackdropSource()
     val density = LocalDensity.current
-    var headerPx by remember { mutableStateOf(0) }
+    var headerPx by remember { mutableIntStateOf(0) }
     val headerHeight = with(density) { headerPx.toDp() }
     val floatingHeader = rememberFloatingHeader(tab, "ncm-header")
     val headerShown = floatingHeader.shown

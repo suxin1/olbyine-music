@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,12 +77,13 @@ internal object NeteaseTabPrefs {
 
     val HeaderModes = listOf("always" to "始终显示", "scroll" to "滑动时显示", "direction" to "上滑隐藏")
 
-    fun load(context: Context) {
-        if (loaded) return
+    fun load(context: Context): Boolean {
+        if (loaded) return true
         loaded = true
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         hidden = prefs.getStringSet(KEY, null)?.toSet().orEmpty()
         headerMode = prefs.getString(HEADER, "always") ?: "always"
+        return true
     }
 
     fun setHeaderMode(context: Context, mode: String) {
@@ -213,7 +215,7 @@ internal fun NeteaseEvents(
         return
     }
     val events = remember { mutableStateListOf<NeteaseEvent>() }
-    var cursor by remember { mutableStateOf(-1L) }
+    var cursor by remember { mutableLongStateOf(-1L) }
     var more by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

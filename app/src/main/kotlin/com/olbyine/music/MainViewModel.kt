@@ -976,8 +976,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     openNeteasePlaylist(
                         com.olbyine.music.data.NeteasePlaylistSummary(
                             originId,
-                            origin?.title.orEmpty(),
-                            origin?.cover,
+                            origin.title.orEmpty(),
+                            origin.cover,
                             0,
                             "",
                             liked = false,
@@ -6688,7 +6688,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             combine(library.tracks, playback.state, _externalLyrics, onlineTracks) { tracks, player, external, online ->
                 val listening = external.visible && external.nowPlaying != null
                 if (listening) {
-                    external.nowPlaying?.let { ArtworkRequest(it.key, external.artworkPath) }
+                    external.nowPlaying.let { ArtworkRequest(it.key, external.artworkPath) }
                 } else {
                     val mediaId = player.currentMediaId ?: return@combine null
                     val local = tracks.firstOrNull { it.id == mediaId }

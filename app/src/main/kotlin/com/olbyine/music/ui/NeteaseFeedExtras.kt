@@ -71,6 +71,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -177,7 +178,7 @@ internal fun EventComposer(
     val pictures = remember { mutableStateListOf<String>().apply { editing?.pics?.take(EVENT_PIC_LIMIT)?.let { addAll(it) } } }
     var panel by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
-    var privacy by remember { mutableStateOf(editing?.privacy ?: 0) }
+    var privacy by remember { mutableIntStateOf(editing?.privacy ?: 0) }
     var privacyMenu by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val busy = status != null

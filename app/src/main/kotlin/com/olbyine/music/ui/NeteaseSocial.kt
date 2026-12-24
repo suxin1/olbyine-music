@@ -104,6 +104,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -558,7 +559,7 @@ internal fun NeteaseWebScreen(client: NeteaseClient, url: String, onBack: () -> 
     val context = LocalContext.current
     val links = LocalNeteaseLinks.current
     var title by remember(url) { mutableStateOf("") }
-    var progress by remember(url) { mutableStateOf(0) }
+    var progress by remember(url) { mutableIntStateOf(0) }
     var web by remember { mutableStateOf<WebView?>(null) }
     // 页面画出第一帧前先藏着，避免白底闪一下；活动页常见的反复跳转在这里截住
     var painted by remember(url) { mutableStateOf(false) }
@@ -1413,12 +1414,12 @@ internal fun WikiHistorySheet(client: NeteaseClient, songId: Long?, onDismiss: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MyWikiHistory(client: NeteaseClient, onDismiss: () -> Unit, onSongTab: (() -> Unit)?) {
-    var kind by rememberSaveable { mutableStateOf(3) }
+    var kind by rememberSaveable { mutableIntStateOf(3) }
     val rows = remember(kind) { mutableStateListOf<NeteaseWikiContribution>() }
-    var total by remember(kind) { mutableStateOf(0) }
+    var total by remember(kind) { mutableIntStateOf(0) }
     var loading by remember(kind) { mutableStateOf(true) }
     var error by remember(kind) { mutableStateOf<String?>(null) }
-    var page by remember(kind) { mutableStateOf(0) }
+    var page by remember(kind) { mutableIntStateOf(0) }
     val devote by produceState<Pair<Int, Int>?>(null) { value = client.wikiDevote() }
     LaunchedEffect(kind, page) {
         loading = true
