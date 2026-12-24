@@ -149,6 +149,8 @@ fun OlbyineApp(state: MainUiState, lyrics: LyricsDocument, viewModel: MainViewMo
 private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewModel: MainViewModel) {
     // ==================== 一、状态、事件与副作用 ====================
     val context = LocalContext.current
+    // 先算好作曲人别名，播放页点作曲人时也按主名字找
+    remember(state.tracks) { ComposerAliases.update(state.tracks) }
     val togetherState by viewModel.listenTogether.state.collectAsStateWithLifecycle()
     // 切页面/改设置时重新读一次：用户可能刚在设置里导入或停用了洛雪源
     val lxNeteaseFallback = remember(state.destination, state.settings) { viewModel.lxCanPlayNetease() }
@@ -196,7 +198,8 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
         uri?.let(viewModel::importCustomFont)
     }
 
-    val openAudioPicker = { audioPicker.launch(AUDIO_MIME_TYPES) }
+    // 不按类型过滤：.tta / .wem / .aa3 这类系统不认识的扩展名常被标成奇怪的类型而选不了，导入时再筛
+    val openAudioPicker = { audioPicker.launch(arrayOf("*/*")) }
     val openLyricsPicker: (String?) -> Unit = { trackId ->
         lyricTargetId = trackId
         lyricPicker.launch(LYRIC_MIME_TYPES)
@@ -382,6 +385,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
     var shareFor by remember { mutableStateOf<Pair<Track, String?>?>(null) }
     var wikiHistoryOpen by remember { mutableStateOf<Long?>(null) }
     var folderSheet by remember { mutableStateOf(false) }
+    var equalizerSheet by remember { mutableStateOf(false) }
     val scanFolders by viewModel.scanFolders.collectAsState()
     var scOpenRequest by remember { mutableStateOf<Any?>(null) }
     val openChat: (com.olbyine.music.data.NeteaseThread) -> Unit = { thread -> pushNcm(NcmRoute.Chat(thread)) }
@@ -679,6 +683,11 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
         }
     }
     LaunchedEffect(sheetComposed) { if (!sheetComposed) lyricsWarm = false }
+    // 开了监听却没有任何软件可听时，播放页一收起就退出监听：
+    // 否则底栏的歌曲是空的，整条播放栏都不见了
+    LaunchedEffect(playerOpen, listening, external == null) {
+        if (!playerOpen && listening && external == null && state.currentTrack != null) viewModel.closeExternalLyrics()
+    }
     LaunchedEffect(closingListening) {
         if (!closingListening) return@LaunchedEffect
         snapshotFlow { sheet.value <= 0.001f || sheet.target == 1f }.first { it }
@@ -982,7 +991,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             LocalNeteaseDownload provides { song -> downloadTarget = song },
                             LocalNeteaseDownloadMany provides { songs ->
                                 val level = playerState.settings.neteaseDownloadQuality
-                                songs.forEach { viewModel.downloadNeteaseSong(it, level) }
+                                viewModel.downloadNeteaseSongs(songs, level)
                             },
                             LocalDownloadTrack provides { track -> downloadTarget = neteaseSongOf(track) },
                             LocalNeteaseDownloads provides neteaseDownloads,
@@ -1027,6 +1036,8 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                     onExportMine = { id -> viewModel.exportLxPlaylist(id) },
                                     onAddToMine = { id, songs -> viewModel.addSongsToLxPlaylist(id, songs) },
                                     onRemoveFromMine = viewModel::removeSongFromLxPlaylistAt,
+                                    onRemoveManyFromMine = viewModel::removeSongsFromLxPlaylistAt,
+                                    onPlayNextMany = { songs -> runPlaybackAction { viewModel.playNext(songs.filter { it.isMatched }.map { it.toTrack() }) } },
                                     onCloseCollection = viewModel::closeKuwoCollection,
                                     backGestureEnabled = !playerOpen && !state.lyricsVisible,
                                     onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playKuwo(songs, index, shuffle) } },
@@ -1153,6 +1164,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             onRevealHandled = viewModel::clearOnlineReveal,
                             pageStack = ncmPlaylistPages,
                             onSaveToPlaylist = { ncmPickerSongs = it },
+                            onRemoved = viewModel::dropNeteaseSongs,
                         )
                             }
                             }
@@ -1201,6 +1213,10 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             onAlbumRequestHandled = viewModel::consumeAlbumRequest,
                             nav = libraryNav,
                             onAlbumStyle = viewModel::setAlbumStyle,
+                            onAlbumSort = viewModel::setAlbumSort,
+                            onAlbumOrder = viewModel::setAlbumOrder,
+                            onLibraryCustomOrder = viewModel::setLibraryCustomOrder,
+                            onReorderLibrary = viewModel::reorderLibraryTracks,
                         )
                     }
                     }
@@ -1270,6 +1286,15 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                 LocalLxNeteaseFallback provides lxNeteaseFallback,
                 LocalPlayNextTrack provides { track -> runPlaybackAction { viewModel.playNext(listOf(track)) } },
                 LocalNeteaseDownload provides { song -> downloadTarget = song },
+                LocalNeteaseDownloadMany provides { songs ->
+                    val level = playerState.settings.neteaseDownloadQuality
+                    viewModel.downloadNeteaseSongs(songs, level)
+                },
+                LocalSearchSoundCloud provides { query ->
+                    ncmReturn = null
+                    ncmStack.clear()
+                    searchSoundCloud(query)
+                },
                 LocalDownloadTrack provides { track -> downloadTarget = neteaseSongOf(track) },
                 LocalNeteaseDownloads provides neteaseDownloads,
                 LocalCollectionResume provides { key -> collectionResume[key] },
@@ -1299,6 +1324,36 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                         viewModel.downloadNeteaseSong(song, level)
                     },
                     onSaveToPlaylist = { ncmPickerSongs = it },
+                    playlistPage = { playlist, onBack ->
+                        var page by remember(playlist.id) {
+                            mutableStateOf(com.olbyine.music.NeteaseUiState(openPlaylist = playlist, songsLoading = true))
+                        }
+                        LaunchedEffect(playlist.id) { viewModel.neteasePlaylistPage(playlist).collect { page = it } }
+                        CompositionLocalProvider(
+                            LocalResumeCollection provides { key, songs -> runPlaybackAction { viewModel.resumeNeteaseCollection(key, songs, page) } },
+                            LocalPlayNeteaseCollection provides { key, songs, index, shuffle, startMs ->
+                                runPlaybackAction { viewModel.playNeteaseSongs(songs, index, shuffle, key, startMs, page) }
+                            },
+                        ) {
+                            NeteasePlaylistPage(
+                                playlist = playlist,
+                                state = page.copy(liked = neteaseState.liked),
+                                onlinePlayback = state.settings.neteaseOnline,
+                                bottomContentPadding = LocalOverlayMiniInset.current,
+                                currentTrackId = state.currentTrack?.id,
+                                isPlaying = state.playback.isPlaying,
+                                onBack = onBack,
+                                onPlay = { songs, index, shuffle -> runPlaybackAction { viewModel.playNeteaseSongs(songs, index, shuffle, page = page) } },
+                                onLike = viewModel::toggleNeteaseLike,
+                                onSaveLocal = { viewModel.saveNeteasePlaylistLocally(page) },
+                                client = viewModel.neteaseClient,
+                                onRemoved = { ids ->
+                                    val gone = ids.toHashSet()
+                                    page = page.copy(songs = page.songs.filter { it.id !in gone })
+                                },
+                            )
+                        }
+                    },
                 )
                 kugouState.artistPage?.let { artistPage ->
                     KugouArtistPage(
@@ -1685,6 +1740,7 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                             },
                             onRemoveFromLibrary = { removeConfirmFor = state.currentTrack },
                             onSleepTimer = viewModel::openSleepTimer,
+                            onEqualizer = { equalizerSheet = true },
                             onShareSong = {
                                 playerState.currentTrack?.let { current ->
                                     val line = playerLyrics.lines.getOrNull(playerLyrics.lineIndexAt(playerState.playback.estimatedPosition() + state.settings.lyricOffsetMs))
@@ -1922,12 +1978,16 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                 soundCloud = viewModel.soundCloud,
             )
         }
+        if (equalizerSheet) {
+            EqualizerSheet(state, viewModel) { equalizerSheet = false }
+        }
         if (folderSheet) {
             FolderScanSheet(
                 folders = scanFolders,
                 importing = state.importing,
                 loadSubfolders = viewModel::subfolders,
                 onAddFolder = { folderPicker.launch(null) },
+                onRemoveFolder = viewModel::removeScanFolder,
                 onScan = { targets ->
                     folderSheet = false
                     viewModel.importFolders(targets)
@@ -2132,6 +2192,12 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                 viewModel.downloadNeteaseSong(song, level)
             },
         )
+    }
+    val duplicateDownloads by viewModel.duplicateDownloads.collectAsState()
+    duplicateDownloads.firstOrNull()?.let { prompt ->
+        androidx.compose.runtime.key(prompt) {
+            DuplicateDownloadDialog(prompt) { again -> viewModel.resolveDuplicateDownload(prompt, again) }
+        }
     }
     appUpdate?.let { update ->
         OlbyineDialog(

@@ -1136,13 +1136,11 @@ private fun KugouCollectionPage(
         NcmSelection.active = selecting
         onDispose { if (selecting) NcmSelection.active = false }
     }
-    DisposableEffect(pageKey) {
-        SongSelectionHook.start = { selecting = true; chosen.clear() }
-        onDispose { if (SongSelectionHook.start != null) SongSelectionHook.start = null }
-    }
+    val startSelection: () -> Unit = remember(pageKey) { { selecting = true; chosen.clear() } }
     val playNextTrack = LocalPlayNextTrack.current
     val currentQuality = LocalKugouQuality.current?.first ?: KugouQuality.HIGH
     val play: (Int, Boolean) -> Unit = { index, shuffle -> onPlay(songs, index, shuffle) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalSongSelection provides startSelection) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -1591,6 +1589,7 @@ private fun KugouCollectionPage(
                 modifier = Modifier.navigationBarsPadding().padding(bottom = 14.dp),
             )
         }
+    }
     }
 
     val listId = collection.listId
