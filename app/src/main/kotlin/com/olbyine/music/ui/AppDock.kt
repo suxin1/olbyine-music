@@ -3,6 +3,8 @@
 package com.olbyine.music.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -79,6 +81,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -665,6 +668,11 @@ internal fun MiniPlayer(
     dockReveal: Float = 1f,
     onToggleDock: (() -> Unit)? = null,
     dockToggleProgress: Float = 1f,
+    /** 左右滑动时预渲染的上一首 / 下一首（没有则为空，此时该方向划不动）。 */
+    previousTrack: Track? = null,
+    nextTrack: Track? = null,
+    /** 滑过阈值并走完滑动动画后回调：true = 下一首，false = 上一首。缺省时退回 onNext / onPrevious。 */
+    onSwipeCommit: ((Boolean) -> Unit)? = null,
 ) {
     val currentDragStart by rememberUpdatedState(onDragStart)
     val currentDrag by rememberUpdatedState(onDrag)
@@ -672,8 +680,15 @@ internal fun MiniPlayer(
     val currentDragCancel by rememberUpdatedState(onDragCancel)
     val currentNext by rememberUpdatedState(onNext)
     val currentPrevious by rememberUpdatedState(onPrevious)
+    val currentPreviousTrack by rememberUpdatedState(previousTrack)
+    val currentNextTrack by rememberUpdatedState(nextTrack)
+    val currentSwipeCommit by rememberUpdatedState(onSwipeCommit)
     var swipeX by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var swipeWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // 滑动切换完成后、父级把 track 换过来之前，让预览的那一首先接管当前条，避免闪回旧曲目
+    var pendingTrack by remember { androidx.compose.runtime.mutableStateOf<Track?>(null) }
     val swipeScope = rememberCoroutineScope()
+    val swipeHaptics = rememberHaptics()
     val animateSwipe: suspend (Float, Int, androidx.compose.animation.core.Easing) -> Unit = { target, durationMs, easing ->
         val from = swipeX
         var startNs = -1L
@@ -687,11 +702,23 @@ internal fun MiniPlayer(
         }
         swipeX = target
     }
+    LaunchedEffect(track.id) {
+        if (pendingTrack != null && pendingTrack?.id == track.id) pendingTrack = null
+    }
+    LaunchedEffect(pendingTrack) {
+        if (pendingTrack != null) {
+            kotlinx.coroutines.delay(1_500)
+            if (pendingTrack != null && pendingTrack?.id != track.id) pendingTrack = null
+        }
+    }
+    val shownTrack = pendingTrack ?: track
     Box(
         modifier
             .fillMaxWidth()
             .height(MiniHeight)
+            .clipToBounds()
             .glass(source, style)
+            .onSizeChanged { swipeWidth = it.width }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -705,6 +732,13 @@ internal fun MiniPlayer(
                     var dragStarted = false
                     var sideways = false
                     var canceled = false
+                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                    // 有相邻曲目才允许滑到整条宽；没有的话只给一点橡皮筋阻力
+                    val clampSwipe: (Float) -> Float = { x ->
+                        val hasNeighbor = if (x < 0f) currentNextTrack != null else if (x > 0f) currentPreviousTrack != null else true
+                        if (hasNeighbor) x.coerceIn(-widthPx, widthPx)
+                        else x.coerceIn(-widthPx * .12f, widthPx * .12f)
+                    }
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
@@ -731,7 +765,7 @@ internal fun MiniPlayer(
                             totalX += deltaX
                             if (kotlin.math.abs(totalX) > slop && kotlin.math.abs(totalX) > kotlin.math.abs(totalY)) {
                                 sideways = true
-                                swipeX = totalX
+                                swipeX = clampSwipe(totalX)
                                 change.consume()
                             } else if (totalY <= -slop) {
                                 dragStarted = true
@@ -745,7 +779,7 @@ internal fun MiniPlayer(
                             change.consume()
                         } else {
                             totalX += deltaX
-                            swipeX = totalX
+                            swipeX = clampSwipe(totalX)
                             change.consume()
                         }
                     }
@@ -753,16 +787,21 @@ internal fun MiniPlayer(
                         currentDragStop(tracker.calculateVelocity().y)
                     } else if (sideways) {
                         val velocityX = tracker.calculateVelocity().x
-                        val reach = 44.dp.toPx()
-                        val goNext = totalX <= -reach || velocityX <= -700f
-                        val goPrevious = totalX >= reach || velocityX >= 700f
+                        val width = widthPx
+                        val threshold = width * .28f
+                        val goNext = currentNextTrack != null && (swipeX <= -threshold || velocityX <= -900f)
+                        val goPrevious = currentPreviousTrack != null && (swipeX >= threshold || velocityX >= 900f)
                         if (!canceled && (goNext || goPrevious)) {
                             val direction = if (goNext) -1f else 1f
-                            val width = size.width.toFloat().coerceAtLeast(1f)
                             swipeScope.launch {
-                                animateSwipe(direction * width * .55f, 150, CollapseEaseOut)
-                                if (goNext) currentNext() else currentPrevious()
-                                animateSwipe(0f, 220, CollapseEaseIn)
+                                // 滑到整条宽：预渲染的相邻条正好滑到中间
+                                animateSwipe(direction * width, 180, CollapseEaseOut)
+                                pendingTrack = if (goNext) currentNextTrack else currentPreviousTrack
+                                swipeX = 0f
+                                swipeHaptics.tick(com.olbyine.music.data.HapticArea.GESTURES)
+                                val commit = currentSwipeCommit
+                                if (commit != null) commit(goNext)
+                                else if (goNext) currentNext() else currentPrevious()
                             }
                         } else {
                             swipeScope.launch { animateSwipe(0f, 200, CollapseEaseIn) }
@@ -772,8 +811,36 @@ internal fun MiniPlayer(
             }
             .clickable(onClickLabel = "打开播放器", onClick = onOpen),
     ) {
+        // 左右两侧预渲染相邻曲目的条：平时在条外（被裁剪），滑动时跟着 finger 移到中间
+        val width = swipeWidth.toFloat()
+        if (previousTrack != null) {
+            MiniPlayerRow(
+                track = previousTrack,
+                playback = playback,
+                lyric = null,
+                clock = lyricClock,
+                showArtwork = true,
+                interactive = false,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .graphicsLayer { translationX = if (swipeX > 0f) swipeX - width else -width },
+            )
+        }
+        if (nextTrack != null) {
+            MiniPlayerRow(
+                track = nextTrack,
+                playback = playback,
+                lyric = null,
+                clock = lyricClock,
+                showArtwork = true,
+                interactive = false,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .graphicsLayer { translationX = if (swipeX < 0f) swipeX + width else width },
+            )
+        }
         MiniPlayerRow(
-            track = track,
+            track = shownTrack,
             artBounds = onArtBounds,
             playback = playback,
             lyric = lyric,
@@ -786,6 +853,7 @@ internal fun MiniPlayer(
             dockReveal = dockReveal,
             onToggleDock = onToggleDock,
             dockToggleProgress = dockToggleProgress,
+            instantTrackChange = pendingTrack != null,
             modifier = Modifier.graphicsLayer {
                 translationX = swipeX
                 val progress = (kotlin.math.abs(swipeX) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -810,6 +878,8 @@ internal fun MiniPlayerRow(
     dockReveal: Float = 1f,
     onToggleDock: (() -> Unit)? = null,
     dockToggleProgress: Float = 1f,
+    /** 左右滑动切换时由外层接管了滑动动画：内部标题 / 封面不再播自己那套小滑入过渡，避免重复抖动。 */
+    instantTrackChange: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val progressClock = rememberPlaybackClock(playback, intervalMs = 250L)
@@ -830,7 +900,10 @@ internal fun MiniPlayerRow(
             AnimatedContent(
                 targetState = track,
                 contentKey = { it.coverPath ?: it.artworkUrl ?: it.id },
-                transitionSpec = { skipTransition(direction, travel / 2, reduce) },
+                transitionSpec = {
+                    if (instantTrackChange) EnterTransition.None togetherWith ExitTransition.None
+                    else skipTransition(direction, travel / 2, reduce)
+                },
                 label = "mini-art",
             ) { shown -> TrackArtwork(shown, Modifier.size(MiniArtSize).onGloballyPositioned { artBounds(it.boundsInRoot()) }, corner = OlbyineTokens.Corner.thumb) }
         } else Spacer(Modifier.size(MiniArtSize))
@@ -839,7 +912,10 @@ internal fun MiniPlayerRow(
             AnimatedContent(
                 targetState = track,
                 contentKey = { it.id },
-                transitionSpec = { skipTransition(direction, travel, reduce) },
+                transitionSpec = {
+                    if (instantTrackChange) EnterTransition.None togetherWith ExitTransition.None
+                    else skipTransition(direction, travel, reduce)
+                },
                 label = "mini-title",
             ) { shown ->
                 Text(

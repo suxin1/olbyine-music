@@ -1317,6 +1317,22 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                 }
                 }
                 val globalMiniTrack = playerState.currentTrack
+                // 悬浮播放条左右滑动：按队列（随机时按真实播放顺序）预取上一首 / 下一首
+                val miniQueue = playerState.queue
+                val miniPlayback = playerState.playback
+                val miniOrder = remember(miniQueue, miniPlayback.playOrder, miniPlayback.shuffleEnabled) {
+                    miniPlayback.playOrder.takeIf { miniPlayback.shuffleEnabled && it.size == miniQueue.size }
+                        ?: miniQueue.indices.toList()
+                }
+                val miniPos = miniOrder.indexOf(miniPlayback.currentIndex)
+                val miniNextIndex = if (miniPos >= 0 && miniOrder.isNotEmpty() &&
+                    (miniPos < miniOrder.lastIndex || miniPlayback.repeatMode != Player.REPEAT_MODE_OFF)
+                ) miniOrder[(miniPos + 1) % miniOrder.size] else null
+                val miniPrevIndex = if (miniPos >= 0 && miniOrder.isNotEmpty() &&
+                    (miniPos > 0 || miniPlayback.repeatMode != Player.REPEAT_MODE_OFF)
+                ) miniOrder[(miniPos - 1 + miniOrder.size) % miniOrder.size] else null
+                val miniNextTrack = miniNextIndex?.let { miniQueue.getOrNull(it) }
+                val miniPrevTrack = miniPrevIndex?.let { miniQueue.getOrNull(it) }
                 val chatOpen = ncmStack.top is NcmRoute.Chat
                 val webDavMiniFade = androidx.compose.animation.core.animateFloatAsState(
                     targetValue = if (webDavOpen || chatOpen) 0f else 1f,
@@ -1379,6 +1395,12 @@ private fun OlbyineAppContent(state: MainUiState, lyrics: LyricsDocument, viewMo
                                     dockReveal = dockReveal,
                                     onToggleDock = onToggleDock,
                                     dockToggleProgress = miniDockToggleProgress,
+                                    previousTrack = miniPrevTrack,
+                                    nextTrack = miniNextTrack,
+                                    onSwipeCommit = { next ->
+                                        val target = if (next) miniNextIndex else miniPrevIndex
+                                        if (target != null) viewModel.playQueueIndex(target)
+                                    },
                                 )
                             }
                         }
