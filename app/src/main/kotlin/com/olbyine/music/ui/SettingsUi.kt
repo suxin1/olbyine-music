@@ -1553,35 +1553,6 @@ private fun CreditRow(credit: Credit, onClick: () -> Unit) {
     }
 }
 
-private fun glassColorsOf(page: SettingsPage): List<Color> = when (page) {
-    SettingsPage.DISPLAY -> GlassIconColors.blue
-    SettingsPage.PERSONAL -> GlassIconColors.purple
-    SettingsPage.PLAYBACK -> GlassIconColors.pink
-    SettingsPage.LYRIC_HUB -> GlassIconColors.indigo
-    SettingsPage.SOUND -> GlassIconColors.green
-    SettingsPage.MUSIC -> GlassIconColors.orange
-    SettingsPage.SYSTEM -> GlassIconColors.graphite
-    SettingsPage.APPEARANCE -> GlassIconColors.purple
-    SettingsPage.PLAYER -> GlassIconColors.pink
-    SettingsPage.PLAYER_BUTTONS -> GlassIconColors.teal
-    SettingsPage.PLAYER_DESIGN -> GlassIconColors.pink
-    SettingsPage.THEME_DESIGN -> GlassIconColors.purple
-    SettingsPage.WORKSHOP -> GlassIconColors.orange
-    SettingsPage.LOCKSCREEN -> GlassIconColors.purple
-    SettingsPage.LYRICS -> GlassIconColors.indigo
-    SettingsPage.LYRIC_OUTPUT -> GlassIconColors.orange
-    SettingsPage.TRANSITION -> GlassIconColors.teal
-    SettingsPage.AUDIO -> GlassIconColors.blue
-    SettingsPage.EQUALIZER -> GlassIconColors.green
-    SettingsPage.LIBRARY -> GlassIconColors.orange
-    SettingsPage.ONLINE -> GlassIconColors.blue
-    SettingsPage.DOWNLOADS -> GlassIconColors.teal
-    SettingsPage.BACKUP -> GlassIconColors.indigo
-    SettingsPage.HAPTICS -> GlassIconColors.red
-    SettingsPage.DIAGNOSTICS -> GlassIconColors.teal
-    SettingsPage.ABOUT -> GlassIconColors.graphite
-}
-
 @Composable
 private fun NavRow(
     icon: ImageVector,
@@ -2694,50 +2665,6 @@ private fun AppleTokenDialog(hasToken: Boolean, onDismiss: () -> Unit, onSave: (
 }
 
 @Composable
-private fun UsbDriverRow(state: UsbDriverState, onRetry: () -> Unit) {
-    val (label, tone) = when (state.status) {
-        UsbDriverStatus.OFF -> "已关闭" to StatusTone.IDLE
-        UsbDriverStatus.NO_DEVICE -> "等待插入 USB DAC" to StatusTone.IDLE
-        UsbDriverStatus.NEEDS_PERMISSION -> "需要 USB 访问权限" to StatusTone.WARN
-        UsbDriverStatus.READY -> "已独占 DAC，等待播放" to StatusTone.ACTIVE
-        UsbDriverStatus.STREAMING -> (if (state.bitPerfect) "直连输出中 · 比特精确" else "直连输出中") to StatusTone.ACTIVE
-        UsbDriverStatus.UNSUPPORTED -> "这个设备不是标准 USB 音频设备" to StatusTone.WARN
-        UsbDriverStatus.ERROR -> "驱动出错" to StatusTone.ERROR
-    }
-    val dotColor by animateColorAsState(
-        when (tone) {
-            StatusTone.ACTIVE -> MaterialTheme.colorScheme.primary
-            StatusTone.WARN -> Color(0xFFE0A33A)
-            StatusTone.ERROR -> MaterialTheme.colorScheme.error
-            StatusTone.IDLE -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .5f)
-        },
-        label = "usb-driver-dot",
-    )
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)) {
-        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).padding(top = 6.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (tone == StatusTone.ACTIVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
-            listOfNotNull(state.deviceName, state.format, state.detail, state.capabilities?.let { "支持：$it" }).forEach {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (state.status == UsbDriverStatus.NEEDS_PERMISSION || state.status == UsbDriverStatus.ERROR ||
-                state.status == UsbDriverStatus.NO_DEVICE
-            ) {
-                Spacer(Modifier.height(8.dp))
-                PillButton("重新连接", onRetry, style = PillStyle.TONAL, height = 34.dp)
-            }
-        }
-    }
-}
-
-@Composable
 private fun GlassTuningEditor(tuning: GlassTuning, onChange: (GlassTuning) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp)) {
         Text("预设", style = MaterialTheme.typography.titleSmall)
@@ -2990,23 +2917,3 @@ private fun UsbDetail(title: String, value: String) {
     }
 }
 
-@Composable
-private fun UsbBufferPresets(current: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf(120 to "低延迟", 240 to "均衡", 480 to "稳定", 800 to "超稳").forEach { (ms, label) ->
-            val selected = current == ms
-            Column(
-                Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .clickable { onSelect(ms) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
-                Text("$ms ms", style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = .8f) else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}

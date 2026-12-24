@@ -1053,54 +1053,6 @@ internal fun sanitizeFileName(name: String): String =
     name.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), "_").trim().ifBlank { "playlist" }.take(48)
 
 @Composable
-private fun LxPlaylistRow(
-    playlist: LxPlaylist,
-    onClick: () -> Unit,
-    onExport: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(vertical = 1.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UrlImage(
-            playlist.songs.firstOrNull()?.coverUrl,
-            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                "${playlist.songs.size} 首 · ${playlist.origin}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-        GhostIconButton(
-            Icons.Rounded.FileDownload,
-            "导出 .lxmc",
-            onExport,
-            size = 36.dp,
-            iconSize = 17.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        GhostIconButton(
-            Icons.Rounded.DeleteOutline,
-            "删除",
-            onDelete,
-            size = 36.dp,
-            iconSize = 17.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun AddToPlaylistDialog(
     songs: List<KuwoSong>,
     playlists: List<LxPlaylist>,

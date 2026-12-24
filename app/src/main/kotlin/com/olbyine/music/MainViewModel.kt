@@ -581,6 +581,8 @@ object SortKeys {
     fun letter(key: String): String = key.firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
 }
 
+private val PAREN_SUFFIX_RE = Regex("[(（\\[【].*?[)）\\]】]")
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as OlbyineApplication
     val listenTogether: com.olbyine.music.data.ListenTogetherController get() = app.listenTogether
@@ -4634,7 +4636,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun matchSongs(songs: List<RemoteSong>, tracks: List<Track>): Map<String, String> {
         fun key(value: String) = OnlineMetadataRepository.normalize(value)
-        fun bare(value: String) = key(value.replace(Regex("[(（\\[【].*?[)）\\]】]"), ""))
+        fun bare(value: String) = key(value.replace(PAREN_SUFFIX_RE, ""))
         val byTitle = tracks.groupBy { bare(it.title) }
         val result = HashMap<String, String>()
         for (song in songs) {
@@ -5389,7 +5391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val n = OnlineMetadataRepository::normalize
         val unknownArtist = track.artist.isBlank() || track.artist == "未知艺术家"
         if (n(candidate.title) != n(track.title) &&
-            n(candidate.title.replace(Regex("[(（\\[【].*?[)）\\]】]"), "")) != n(track.title.replace(Regex("[(（\\[【].*?[)）\\]】]"), ""))
+            n(candidate.title.replace(PAREN_SUFFIX_RE, "")) != n(track.title.replace(PAREN_SUFFIX_RE, ""))
         ) return false
         if (!unknownArtist) {
             val local = n(track.artist)
@@ -6267,7 +6269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         neteaseIdCache[track.id]?.let { return it.takeIf { id -> id > 0 } }
         val found = runCatching {
             val n = OnlineMetadataRepository::normalize
-            fun bare(value: String) = n(value.replace(Regex("[(（\\[【].*?[)）\\]】]"), ""))
+            fun bare(value: String) = n(value.replace(PAREN_SUFFIX_RE, ""))
             val unknownArtist = track.artist.isBlank() || track.artist == "未知艺术家"
             val firstArtist = track.artist.split(" / ", "/", "、", ";", "&", ",").first().trim()
             val queries = listOfNotNull(if (unknownArtist) null else "${track.title} $firstArtist", track.title, track.album.takeIf { it.isNotBlank() && it != "未知专辑" }?.let { "${track.title} $it" })

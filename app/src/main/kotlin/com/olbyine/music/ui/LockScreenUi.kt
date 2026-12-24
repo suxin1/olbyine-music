@@ -1655,51 +1655,6 @@ private fun ProgressRing(m: LockModel, modifier: Modifier) {
 }
 
 /** 能量条：带倒影，有实时音频能量时跟着节拍跳，没有时用平滑的波动代替。 */
-@Composable
-private fun Spectrum(playing: Boolean, color: Color, modifier: Modifier) {
-    val bars = 40
-    val values = remember { FloatArray(bars) }
-    val frame = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(playing) {
-        while (true) {
-            withFrameNanos { frame.longValue = it }
-            if (!playing && values.all { it < .02f }) break
-        }
-    }
-    Canvas(modifier) {
-        val now = frame.longValue
-        val fresh = System.nanoTime() - AudioEnergy.stamp < 500_000_000L && AudioEnergy.level > .001f
-        val t = now / 1e9f
-        val gap = size.width / bars
-        val barWidth = gap * .5f
-        val mid = size.height * .62f
-        for (i in 0 until bars) {
-            val pos = i / (bars - 1f)
-            val fromCenter = abs(pos * 2f - 1f)
-            val target = when {
-                !playing -> .02f
-                fresh -> {
-                    val band = AudioEnergy.bands[min(AudioEnergy.BANDS - 1, (fromCenter * AudioEnergy.BANDS).toInt())]
-                    (band * .9f + AudioEnergy.beat * .35f * (1f - fromCenter) + .05f).coerceIn(0f, 1f)
-                }
-                else -> ((.38f + .3f * sin(t * 3.1f + i * .55f) * sin(t * 1.7f + i * .21f)) * (.45f + .55f * (1f - fromCenter))).coerceIn(.04f, 1f)
-            }
-            values[i] += (target - values[i]) * .22f
-            val h = max(values[i] * mid, 3.dp.toPx())
-            val x = gap * i + (gap - barWidth) / 2
-            val r = CornerRadius(barWidth / 2, barWidth / 2)
-            drawRoundRect(
-                Brush.verticalGradient(listOf(Color.White, color), startY = mid - h, endY = mid),
-                topLeft = Offset(x, mid - h), size = Size(barWidth, h), cornerRadius = r,
-            )
-            drawRoundRect(
-                Brush.verticalGradient(listOf(color.copy(alpha = .35f), Color.Transparent), startY = mid + 3f, endY = mid + 3f + h * .45f),
-                topLeft = Offset(x, mid + 3f), size = Size(barWidth, h * .45f), cornerRadius = r,
-            )
-        }
-    }
-}
-
 // ================================================================ 工具
 
 private fun lockTime(ms: Long): String {

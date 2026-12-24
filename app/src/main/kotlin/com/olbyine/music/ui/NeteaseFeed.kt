@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -244,7 +245,7 @@ internal fun NeteaseEvents(
             loadMore()
         }
     }
-    val me = client.account.value?.userId
+    val me = client.account.collectAsState().value?.userId
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(FeedFilter.ALL) }
     val privacyOverrides = remember { androidx.compose.runtime.mutableStateMapOf<Long, Int>() }
     var menuFor by remember { mutableStateOf<NeteaseEvent?>(null) }

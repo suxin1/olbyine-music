@@ -104,6 +104,9 @@ private val CJK_RE = Regex("[぀-ヿ㐀-鿿豈-﫿가-힯]")
 private val PUNCT_RE = Regex("^[，。、！？!?,.・…]$")
 private val TURN_IN_VERTICAL = Regex("^[ー—～〜…-]$")
 private val KATA = Regex("^[゠-ヿ]$")
+private val CJK_PUNCT = Regex("[，。、・．]")
+private val NARROW_LATIN = Regex("[il.,'!|:;]")
+private val WIDE_LATIN = Regex("[mwMW]")
 private val PARTICLES = "的了着过吗呢吧啊呀嘛之与和是也都就还又被把给のがをにはへとでやもねよなかしてたっ".map { it.toString() }.toSet()
 
 internal enum class NebbiaRole { HERO, SEMI, SUPPORT, PARTICLE }
@@ -118,10 +121,10 @@ internal fun isWideChar(ch: String) = ch.isNotEmpty() && ch[0].code.let { it in 
 private fun advanceOf(ch: String): Float = when {
     isNebbiaIcon(ch) -> 1.1f
     ch == " " -> .32f
-    Regex("[，。、・．]").containsMatchIn(ch) -> .5f
+    CJK_PUNCT.containsMatchIn(ch) -> .5f
     isWideChar(ch) -> 1f
-    Regex("[il.,'!|:;]").containsMatchIn(ch) -> .3f
-    Regex("[mwMW]").containsMatchIn(ch) -> .72f
+    NARROW_LATIN.containsMatchIn(ch) -> .3f
+    WIDE_LATIN.containsMatchIn(ch) -> .72f
     else -> .5f
 }
 
@@ -535,4 +538,3 @@ internal fun layoutNebbiaSong(
         }
     }
 }
-

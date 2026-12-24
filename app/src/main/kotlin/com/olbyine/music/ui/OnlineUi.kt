@@ -233,54 +233,10 @@ private fun NeteaseHome(
     val density = LocalDensity.current
     var headerPx by remember { mutableStateOf(0) }
     val headerHeight = with(density) { headerPx.toDp() }
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < .5f
-    val headerTint = colors.background.copy(alpha = if (LocalPageBackdrop.current) (if (dark) .52f else .58f) else (if (dark) .80f else .84f))
-    // 顶栏显隐：按设置里选的方式，跟着列表滑动收起 / 弹出
-    val headerMode = NeteaseTabPrefs.headerMode
-    var headerWanted by remember { mutableStateOf(true) }
-    var lastScrollAt by remember { mutableStateOf(0L) }
-    val scrolledFromTop = remember { floatArrayOf(0f) }
-    LaunchedEffect(tab) {
-        scrolledFromTop[0] = 0f
-        headerWanted = true
-    }
-    LaunchedEffect(headerMode, lastScrollAt) {
-        if (headerMode != "scroll") {
-            if (headerMode == "always") headerWanted = true
-            return@LaunchedEffect
-        }
-        if (lastScrollAt == 0L) return@LaunchedEffect
-        headerWanted = true
-        kotlinx.coroutines.delay(1_500L)
-        if (scrolledFromTop[0] < -4f) headerWanted = false
-    }
-    val headerScroll = remember(headerMode) {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset {
-                // 记下离顶部滚了多远；到顶时多余的下拉说明已经在最上面
-                scrolledFromTop[0] = if (available.y > 0f) 0f else (scrolledFromTop[0] + consumed.y).coerceAtMost(0f)
-                when (headerMode) {
-                    "scroll" -> if (consumed.y != 0f) lastScrollAt = android.os.SystemClock.uptimeMillis()
-                    "direction" -> when {
-                        scrolledFromTop[0] > -4f -> headerWanted = true
-                        consumed.y < -6f -> headerWanted = false
-                        consumed.y > 6f -> headerWanted = true
-                    }
-                }
-                return androidx.compose.ui.geometry.Offset.Zero
-            }
-        }
-    }
-    val headerShown by androidx.compose.animation.core.animateFloatAsState(
-        if (headerMode == "always" || headerWanted) 1f else 0f,
-        androidx.compose.animation.core.tween(280, easing = OlbyineTokens.Motion.easeInOut),
-        label = "ncm-header",
-    )
+    val floatingHeader = rememberFloatingHeader(tab, "ncm-header")
+    val headerShown = floatingHeader.shown
+    val headerTint = floatingHeader.tint
+    val headerScroll = floatingHeader.connection
     // 搜索页有自己的一整片渐进模糊（从屏幕顶端盖到搜索栏下方），首页这层在搜索页上就不画了：
     // 这层采样的是整页内容，里面就包含搜索页那 5 层模糊，叠在一起每帧要多算二十多次模糊，滑动会卡
     val homeBlur by androidx.compose.animation.core.animateFloatAsState(

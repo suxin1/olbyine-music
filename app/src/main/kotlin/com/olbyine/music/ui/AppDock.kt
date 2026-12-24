@@ -689,18 +689,12 @@ internal fun MiniPlayer(
     var pendingTrack by remember { androidx.compose.runtime.mutableStateOf<Track?>(null) }
     val swipeScope = rememberCoroutineScope()
     val swipeHaptics = rememberHaptics()
-    val animateSwipe: suspend (Float, Int, androidx.compose.animation.core.Easing) -> Unit = { target, durationMs, easing ->
-        val from = swipeX
-        var startNs = -1L
-        var elapsed = 0L
-        while (elapsed < durationMs) {
-            val step = easing.transform((elapsed.toFloat() / durationMs).coerceIn(0f, 1f))
-            swipeX = from + (target - from) * step
-            val frame = androidx.compose.runtime.withFrameNanos { it }
-            if (startNs < 0L) startNs = frame
-            elapsed = (frame - startNs) / 1_000_000L
-        }
-        swipeX = target
+    val swipeAnim = remember { androidx.compose.animation.core.Animatable(0f) }
+    // awaitEachGesture 是受限挂起函数，不能在其中调用 Animatable 的挂起方法；
+    // 拖动时直接写 swipeX 保证跟手，回弹 / 滑出动画则在 swipeScope 里用 Animatable 驱动。
+    suspend fun animateSwipe(target: Float, durationMs: Int, easing: androidx.compose.animation.core.Easing) {
+        swipeAnim.snapTo(swipeX)
+        swipeAnim.animateTo(target, tween(durationMs, easing = easing)) { swipeX = value }
     }
     LaunchedEffect(track.id) {
         if (pendingTrack != null && pendingTrack?.id == track.id) pendingTrack = null
@@ -882,7 +876,7 @@ internal fun MiniPlayerRow(
     instantTrackChange: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val progressClock = rememberPlaybackClock(playback, intervalMs = 250L)
+    val progressClock = rememberPlaybackClock(playback, enabled = interactive, intervalMs = 250L)
     val progressDuration = playback.durationMs.takeIf { it > 0L } ?: track.durationMs
     val progressFraction = if (progressDuration > 0L) {
         ((playback.pendingSeekMs ?: progressClock.value).toFloat() / progressDuration).coerceIn(0f, 1f)

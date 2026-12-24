@@ -105,7 +105,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
@@ -319,53 +318,16 @@ internal fun KugouScreen(
                     val density = LocalDensity.current
                     var headerPx by remember { mutableStateOf(0) }
                     val headerHeight = with(density) { headerPx.toDp() }
-                    val colors = MaterialTheme.colorScheme
-                    val dark = colors.background.luminance() < .5f
-                    val headerTint = colors.background.copy(alpha = if (LocalPageBackdrop.current) (if (dark) .52f else .58f) else (if (dark) .80f else .84f))
-                    val headerPrefsContext = LocalContext.current.applicationContext
-                    remember(headerPrefsContext) { NeteaseTabPrefs.load(headerPrefsContext) }
-                    val headerMode = NeteaseTabPrefs.headerMode
-                    var headerWanted by remember { mutableStateOf(true) }
-                    var lastScrollAt by remember { mutableStateOf(0L) }
-                    val scrolledFromTop = remember { floatArrayOf(0f) }
-                    LaunchedEffect(state.tab) {
-                        scrolledFromTop[0] = 0f
-                        headerWanted = true
-                    }
-                    LaunchedEffect(headerMode, lastScrollAt) {
-                        if (headerMode != "scroll") {
-                            if (headerMode == "always") headerWanted = true
-                            return@LaunchedEffect
-                        }
-                        if (lastScrollAt == 0L) return@LaunchedEffect
-                        headerWanted = true
-                        kotlinx.coroutines.delay(1_500L)
-                        if (scrolledFromTop[0] < -4f) headerWanted = false
-                    }
-                    val headerScroll = remember(headerMode) {
-                        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                            override fun onPostScroll(
-                                consumed: androidx.compose.ui.geometry.Offset,
-                                available: androidx.compose.ui.geometry.Offset,
-                                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-                            ): androidx.compose.ui.geometry.Offset {
-                                scrolledFromTop[0] = if (available.y > 0f) 0f else (scrolledFromTop[0] + consumed.y).coerceAtMost(0f)
-                                when (headerMode) {
-                                    "scroll" -> if (consumed.y != 0f) lastScrollAt = android.os.SystemClock.uptimeMillis()
-                                    "direction" -> when {
-                                        scrolledFromTop[0] > -4f -> headerWanted = true
-                                        consumed.y < -6f -> headerWanted = false
-                                        consumed.y > 6f -> headerWanted = true
-                                    }
-                                }
-                                return androidx.compose.ui.geometry.Offset.Zero
-                            }
-                        }
-                    }
-                    val headerShown by animateFloatAsState(
-                        if (headerMode == "always" || headerWanted) 1f else 0f,
-                        tween(280, easing = OlbyineTokens.Motion.easeInOut),
-                        label = "kugou-header",
+                    val floatingHeader = rememberFloatingHeader(state.tab, "kugou-header")
+                    val headerShown = floatingHeader.shown
+                    val headerTint = floatingHeader.tint
+                    val headerScroll = floatingHeader.connection
+                    // 搜索页有自己的一整片渐进模糊（从屏幕顶端盖到搜索栏下方），首页这层在搜索页上就不画了：
+                    // 这层采样的是整页内容，里面就包含搜索页那 5 层模糊，叠在一起每帧要多算二十多次模糊，滑动会卡
+                    val homeBlur by animateFloatAsState(
+                        if (state.tab == KugouTab.SEARCH) 0f else 1f,
+                        tween(150, easing = OlbyineTokens.Motion.easeOut),
+                        label = "kugou-home-blur",
                     )
                     Box(Modifier.fillMaxSize().nestedScroll(headerScroll)) {
                         AnimatedContent(
@@ -436,7 +398,7 @@ internal fun KugouScreen(
                             Box(
                                 Modifier.fillMaxWidth().height(headerHeight + 28.dp)
                                     .graphicsLayer { translationY = -size.height * .35f * (1f - headerShown) }
-                                    .gradualBlur(contentSource, BlurEdge.TOP, strength = 22.dp, layers = 5, tint = headerTint, solid = headerHeight * .55f, reveal = { headerShown }),
+                                    .gradualBlur(contentSource, BlurEdge.TOP, strength = 22.dp, layers = 5, tint = headerTint, solid = headerHeight * .55f, reveal = { headerShown * homeBlur }),
                             )
                         }
                         Column(
@@ -672,96 +634,6 @@ private fun KugouSearchTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun KugouDailyTab(
-    state: KugouUiState,
-    bottomPadding: Dp,
-    currentTrackId: String?,
-    isPlaying: Boolean,
-    onLoadDaily: (Boolean) -> Unit,
-    onStartLogin: () -> Unit,
-    onPlay: (List<KugouSong>, Int, Boolean) -> Unit,
-    onToggleFavorite: ((KugouSong) -> Unit)?,
-    onDownload: (KugouSong, String) -> Unit,
-    onComment: (KugouSong) -> Unit,
-) {
-    if (!state.loggedIn || state.loginExpired) {
-        KugouLoginPrompt(
-            title = "登录酷狗音乐",
-            description = "登录后可查看每日推荐、我的歌单，并解锁更高音质。登录凭据只保存在本机。",
-            expired = state.loginExpired,
-            onLogin = onStartLogin,
-        )
-        return
-    }
-    if (state.dailyLoading && state.daily.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) { OlbyineSpinner() }
-        return
-    }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding + 12.dp),
-    ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("每日推荐", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "根据你的口味每天更新",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (state.daily.isNotEmpty()) {
-                    IconButton(onClick = { onPlay(state.daily, 0, false) }) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = "播放全部")
-                    }
-                    IconButton(onClick = { onPlay(state.daily, 0, true) }) {
-                        Icon(Icons.Rounded.Shuffle, contentDescription = "随机播放")
-                    }
-                }
-                IconButton(onClick = { onLoadDaily(true) }, enabled = !state.dailyLoading) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-                }
-            }
-        }
-        if (state.message != null) {
-            item {
-                Text(
-                    state.message,
-                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (state.daily.isEmpty() && !state.dailyLoading) {
-            item {
-                Text(
-                    "暂时没有每日推荐歌曲，稍后再试。",
-                    Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        itemsIndexed(state.daily, key = { index, song -> "$index-${song.hash}" }) { index, song ->
-            KugouSongRow(
-                song = song,
-                playing = isPlaying && currentTrackId == KugouSong.trackId(song.hash),
-                favorite = song.hash.lowercase() in state.favoriteHashes,
-                onToggleFavorite = onToggleFavorite?.let { toggle -> { toggle(song) } },
-                onDownload = onDownload,
-                onComment = onComment,
-                onClick = { onPlay(state.daily, index, false) },
-            )
         }
     }
 }

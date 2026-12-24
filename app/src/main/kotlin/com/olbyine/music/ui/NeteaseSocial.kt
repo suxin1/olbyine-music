@@ -1541,7 +1541,7 @@ internal fun ShareSongSheet(
     var mode by remember { mutableStateOf(ShareMode.CARD) }
     var picked by remember { mutableStateOf(false) }
     LaunchedEffect(songId) { if (songId != null && client.signedIn && !picked) mode = ShareMode.FRIENDS }
-    val me = client.account.value?.userId
+    val me = client.account.collectAsState().value?.userId
     val officialText = if (scId != null) scLink?.let { "${track.title} - ${track.artist}  $it" }
         else songId?.let { id -> "分享${track.artist}的单曲《${track.title}》: https://music.163.com/song?id=$id" + (me?.let { "&userid=$it" } ?: "") + " (来自@网易云音乐)" }
     val selected = remember { mutableStateListOf<Long>() }

@@ -66,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -220,7 +221,7 @@ internal fun NeteaseProfileScreen(client: NeteaseClient, userId: Long, onBack: (
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val downloadMany = LocalNeteaseDownloadMany.current
-    val me = client.account.value?.userId
+    val me = client.account.collectAsState().value?.userId
     val own = playlists.value.orEmpty().filter { it.own }
     val saved = playlists.value.orEmpty().filter { !it.own }
     val colors = MaterialTheme.colorScheme
@@ -376,7 +377,7 @@ internal fun NeteasePeopleScreen(client: NeteaseClient, userId: Long, name: Stri
     val following = remember(userId, followers) { mutableStateListOf<Long>() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val me = client.account.value?.userId
+    val me = client.account.collectAsState().value?.userId
     val load: () -> Unit = {
         if (!loading && more) {
             loading = true

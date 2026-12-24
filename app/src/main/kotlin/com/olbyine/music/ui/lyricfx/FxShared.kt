@@ -19,6 +19,9 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+private val WHITESPACE_RE = Regex("\\s+")
+private val WORD_RE = Regex("\\w+")
+
 // ---------------------------------------------------------------------------------------------
 // 渲染提示
 
@@ -292,14 +295,14 @@ internal fun wordColorRanges(lineText: String, wordColors: Map<String, Int>): Li
                 cursor = at + max(target.length, 1)
             }
         } else {
-            val words = target.split(Regex("\\s+")).map(::norm).filter { it.isNotEmpty() }
+            val words = target.split(WHITESPACE_RE).map(::norm).filter { it.isNotEmpty() }
             if (words.isEmpty()) continue
             val priority = words.maxOf { it.length }
             for (w in words) { val cur = english[w]; if (cur == null || priority > cur.second) english[w] = color to priority }
         }
     }
     if (english.isNotEmpty()) {
-        for (m in Regex("\\w+").findAll(lineText)) {
+        for (m in WORD_RE.findAll(lineText)) {
             val hit = english[norm(m.value)] ?: continue
             ranges += FxColorRange(m.range.first, m.range.last + 1, hit.first, hit.second)
         }
@@ -324,7 +327,7 @@ internal fun resolveWordColor(word: String, wordColors: Map<String, Int>, fallba
         if (t.isEmpty()) continue
         if (isCjk(clean)) { if (t.contains(clean)) return color } else {
             val n = norm(clean)
-            if (n.isNotEmpty() && t.split(Regex("\\s+")).map(::norm).contains(n)) return color
+            if (n.isNotEmpty() && t.split(WHITESPACE_RE).map(::norm).contains(n)) return color
         }
     }
     return fallback

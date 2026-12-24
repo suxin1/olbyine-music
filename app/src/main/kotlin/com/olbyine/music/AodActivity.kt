@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -38,6 +39,11 @@ class AodActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         visible = true
+        // Android 16+ 的返回手势不再走 onBackPressed；用 OnBackPressedDispatcher 同时兼容手势和按键。
+        // 在 setContent 之前注册，AodScreen 里的 BackHandler（关闭面板）会先于它响应。
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = wake()
+        })
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
@@ -70,11 +76,6 @@ class AodActivity : ComponentActivity() {
                 )
             }
         }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        wake()
     }
 
     /** 离开息屏显示：亮度恢复，回到系统锁屏；开了锁屏播放界面就换成它。 */

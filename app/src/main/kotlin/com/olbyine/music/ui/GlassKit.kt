@@ -98,25 +98,6 @@ import com.olbyine.music.data.UiStyle
 
 internal val LocalButtonEmphasis = compositionLocalOf { false }
 
-@Composable
-private fun paneColor(blur: Boolean): Color {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < .5f
-    return colors.surfaceContainerHigh.copy(alpha = if (!blur) .98f else if (dark) .70f else .76f)
-}
-
-@Composable
-private fun rimBrush(): Brush {
-    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    return Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) .26f else .75f), Color.White.copy(alpha = .04f)))
-}
-
-@Composable
-private fun sheenBrush(): Brush {
-    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    return Brush.verticalGradient(0f to Color.White.copy(alpha = if (dark) .07f else .28f), .35f to Color.Transparent)
-}
-
 internal val LocalDialogAction = compositionLocalOf { false }
 
 @Composable
